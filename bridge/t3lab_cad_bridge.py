@@ -55,7 +55,7 @@ import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 
-BRIDGE_VERSION = "1.1.0"
+BRIDGE_VERSION = "1.1.1"
 SERVER_NAME = "t3lab-cad-mcp"
 
 PORT_MIN, PORT_MAX = 48900, 48908      # = T3LabCAD.Core Entry.PortMin/PortMax
