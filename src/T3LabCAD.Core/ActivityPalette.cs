@@ -112,6 +112,8 @@ namespace T3LabCAD.Core
         readonly Timer _tick = new Timer { Interval = 500 };
         AgentCursors.View _model = new AgentCursors.View();
         DateTime _modelAt = DateTime.Now;
+        string _feedTop;      // the newest step drawn
+        int _feedShift;       // new steps on top since the last paint: the rows the person scrolled to stay in view
         bool _updating;
         T3Style.Palette _p = T3Style.Dark;
 
@@ -159,7 +161,7 @@ namespace T3LabCAD.Core
                 {
                     // the seconds count, "in line" -> "waiting for AutoCAD", thinking -> idle: a fresh snapshot (main thread)
                     if (_model.Agents.Any(a => a.Working || a.State == AgentCursors.AgentState.Thinking)) SetView(AgentCursors.Snapshot());
-                    else if (_model.Feed.Count > 0 && DateTime.Now.Second % 5 == 0) _canvas.Invalidate();   // "3 min ago"
+                    else if ((_model.Feed.Count > 0 || _model.Files.Count > 0) && DateTime.Now.Second % 5 == 0) _canvas.Invalidate();   // "3 min ago"
                 }
                 catch (Exception ex) { Log.Error("agent cursors bar tick: " + ex.Message); }
             };
@@ -212,8 +214,16 @@ namespace T3LabCAD.Core
             }
         }
 
+        static string Key(AgentCursors.StepView s) => s == null ? null : s.Agent + "|" + s.Caption + "|" + s.When.Ticks;
+
         public void SetView(AgentCursors.View view)
         {
+            if (_feedTop != null)
+            {
+                int at = view.Feed.FindIndex(x => Key(x) == _feedTop);
+                if (at > 0) _feedShift += at;
+            }
+            _feedTop = Key(view.Feed.FirstOrDefault());
             _model = view;
             _modelAt = DateTime.Now;
             _updating = true;
@@ -325,17 +335,33 @@ namespace T3LabCAD.Core
 
             if (_model.Paused) y += Block(g, true, T3Style.PausedNote, _small, C(_p.Warn), x, y, inner, _hSmall, 3) + S(6);
 
-            y += S(4);
-            Draw(g, T3Style.Recent, _small, C(_p.Muted), x, y, inner, _hSmall);
-            y += _hSmall + S(4);
-            g.FillRectangle(B(_p.Line), x, y - S(2), inner, Math.Max(1, S(1)));
+            // RECENT: every step kept (FeedSize) and FILES: every drawing (FilesMax); the bar scrolls as a whole
+            y = SectionHead(g, T3Style.Recent, _model.Feed.Count > T3Style.FeedShown ? T3Style.MoreSteps(_model.Feed.Count) : "", x, y, inner);
             if (_model.Feed.Count == 0)
             {
                 y += S(4);
-                Draw(g, "Nothing yet.", _font, C(_p.Muted), x, y, inner, _hFont);
+                Draw(g, T3Style.NoSteps, _font, C(_p.Muted), x, y, inner, _hFont);
                 y += _hFont;
             }
-            foreach (AgentCursors.StepView step in _model.Feed.Take(T3Style.FeedRows)) y = FeedRow(g, step, x, y, inner);
+            int shift = Math.Min(_feedShift, _model.Feed.Count), shiftPx = 0, i = 0;
+            foreach (AgentCursors.StepView step in _model.Feed)
+            {
+                int before = y;
+                y = FeedRow(g, step, x, y, inner);
+                if (i++ < shift) shiftPx += y - before;
+            }
+            _feedShift = 0;
+            if (shiftPx > 0 && top < 0 && _canvas.IsHandleCreated)   // scrolled back: new rows on top push the view down with them
+                _canvas.BeginInvoke((Action)(() => _canvas.AutoScrollPosition = new Point(0, -_canvas.AutoScrollPosition.Y + shiftPx)));
+
+            y = SectionHead(g, T3Style.FilesTitle, _model.Files.Count > T3Style.FilesShown ? T3Style.MoreFiles(_model.Files.Count) : "", x, y + S(6), inner);
+            if (_model.Files.Count == 0)
+            {
+                y += S(4);
+                Draw(g, T3Style.NoFiles, _font, C(_p.Muted), x, y, inner, _hFont);
+                y += _hFont;
+            }
+            foreach (AgentCursors.FileView file in _model.Files) y = FileRow(g, file, x, y, inner);
 
             // scroll when the agents and the list are taller than the bar (never a horizontal bar)
             int content = y - top + pad;
@@ -469,6 +495,43 @@ namespace T3LabCAD.Core
                 y += _hSmall + S(2);
             }
             return y - y0 + S(8);
+        }
+
+        /// <summary>"RECENT" … "30 steps · scroll for more", then a line: the y below it.</summary>
+        int SectionHead(Graphics g, string title, string more, int x, int y, int w)
+        {
+            y += S(4);
+            int mw = TextWidth(g, more, _small);
+            Draw(g, title, _small, C(_p.Muted), x, y, w - mw - S(6), _hSmall);
+            Draw(g, more, _small, C(_p.Muted), x + w - mw, y, mw, _hSmall, TextFormatFlags.Right);
+            y += _hSmall + S(4);
+            g.FillRectangle(B(_p.Line), x, y - S(2), w, Math.Max(1, S(1)));
+            return y;
+        }
+
+        /// <summary>One drawing of FILES: name (bold when active) … background tag, "3 calls · 12 s", a dot per agent.</summary>
+        int FileRow(Graphics g, AgentCursors.FileView f, int x, int y, int w)
+        {
+            int rowH = _hFont + S(6), right = x + w, dot = Math.Max(6, S(8));
+            for (int i = Math.Min(f.Agents.Count, 4) - 1; i >= 0; i--)
+            {
+                right -= dot;
+                g.FillEllipse(B(f.Agents[i]), right, y + (rowH - dot) / 2f, dot, dot);
+                right -= S(3);
+            }
+            string meta = T3Style.FileMeta(f.Calls, f.When);
+            int mw = TextWidth(g, meta, _small);
+            right -= mw + S(4);
+            Draw(g, meta, _small, C(_p.Muted), right, y, mw, rowH);
+            if (f.Background)
+            {
+                int tw = TextWidth(g, T3Style.BackgroundTag, _small) + S(8), th = _hSmall + S(2);
+                right -= tw + S(6);
+                g.DrawRectangle(P(C(_p.Line)), right, y + (rowH - th) / 2, tw, th);
+                Draw(g, T3Style.BackgroundTag, _small, C(_p.Muted), right, y + (rowH - th) / 2, tw, th, TextFormatFlags.HorizontalCenter);
+            }
+            Draw(g, f.Name, f.Active ? _bold : _font, C(_p.Text), x, y, right - x - S(6), rowH);
+            return y + rowH;
         }
 
         /// <summary>One step of RECENT: action stripe, mark, caption … agent chip, time; a second line for an error or changes.</summary>

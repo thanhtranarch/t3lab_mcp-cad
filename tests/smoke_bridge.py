@@ -120,6 +120,17 @@ def main():
               ("get_status", None) in codes and ("busy", "autocad_busy") in codes and ("fail", "error") in codes
               and all("arguments" not in x for x in lines) and all(x["tool"] != "list_autocad_instances" for x in lines), lines)
 
+        act = os.path.join(appdata, "T3LabCAD", "activity.jsonl")
+        steps = [json.loads(x) for x in open(act, encoding="utf-8")] if os.path.isfile(act) else []
+        ends = [x for x in steps if x["phase"] == "end"]
+        check("activity log (T3Lab Agent Bar): a start and an end per call, host, kind, no arguments",
+              len(ends) == sum(1 for x in steps if x["phase"] == "start") and ends and all(x["host"] == "AutoCAD" for x in steps)
+              and any(x["tool"] == "busy" and x["error_code"] == "autocad_busy" for x in ends) and all("arguments" not in x for x in steps), steps[-4:])
+        bar = subprocess.run([sys.executable, "-I", os.path.join(ROOT, "bridge", "t3lab_agent_bar.py"), "--dump"], env=env,
+                             capture_output=True, text=True)
+        view = json.loads(bar.stdout)
+        check("Agent Bar --dump: every AutoCAD step in RECENT", view["hosts"] == ["AutoCAD"] and len(view["recent"]) == len(ends), bar.stdout[:300])
+
         # 3. tier read + deny + agent name
         c = Client(env, "--tier=read", "--deny=fail", "--agent=Night bot", "--lane=auto", "--queue-wait=12", "--audit=0")
         c.request("initialize", {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "openclaw", "version": "1"}})

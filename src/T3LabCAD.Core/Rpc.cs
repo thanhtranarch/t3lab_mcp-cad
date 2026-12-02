@@ -321,7 +321,7 @@ namespace T3LabCAD.Core
                 if (t.Hidden != null && t.Hidden.ReadOnly && def.Kind == ToolKind.Write)
                     throw new ToolError($"{file} was opened read-only in the background; nothing was changed.");
             }
-            AgentCursors.SetDocument(step, t?.Name, t == null || t.Active);
+            AgentCursors.SetDocument(step, t?.Name, t == null || t.Active, t?.Hidden != null);
             Document doc = t?.Doc;
             if (def.NeedsDocument && t == null)
                 throw new ToolError("No drawing is open in AutoCAD. Use open_document or new_document first.");
