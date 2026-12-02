@@ -31,6 +31,7 @@ namespace T3LabCAD.Core
         public readonly List<Extents3d> ErasedBoxes = new List<Extents3d>();
         public int ErasedCount;
         public string Document = "";                                        // full name of the drawing it ran in
+        public bool Background;                                             // opened in the background (no window)
         public int Changed => Created.Count + Modified.Count + ErasedCount;
         // the fair queue (Conductor): in line, then holding the slot, then running on AutoCAD's thread
         public volatile bool Queued, OnMain;
@@ -63,7 +64,7 @@ namespace T3LabCAD.Core
     internal static class AgentCursors
     {
         public const string NarrateTool = "t3lab_narrate", ControlTool = "agent_cursors";
-        const int FeedSize = 20, PlanMax = 8, TaskMax = 60, GoalMax = 90, MaxCapture = 200, MaxTouched = 5000;
+        const int FeedSize = T3Style.FeedSize, PlanMax = 8, TaskMax = 60, GoalMax = 90, MaxCapture = 200, MaxTouched = 5000;
         /// <summary>After a call, the agent is "thinking" (waiting for its model) this long, then idle.</summary>
         internal const double ThinkS = 20, BlockedAfterS = 2;
 
@@ -72,6 +73,7 @@ namespace T3LabCAD.Core
         static readonly List<AgentStep> Feed = new List<AgentStep>();
         // handles the AI changed, per drawing (handles repeat across drawings)
         static readonly Dictionary<string, HashSet<string>> Touched = new Dictionary<string, HashSet<string>>(StringComparer.OrdinalIgnoreCase);
+        static readonly Dictionary<string, FileEntry> Files = new Dictionary<string, FileEntry>(StringComparer.OrdinalIgnoreCase);
         static ActivityPalette _palette;
         static CursorOverlay _overlay;
         static bool _hinted, _quitting, _hooked;
@@ -379,10 +381,11 @@ namespace T3LabCAD.Core
         }
 
         /// <summary>The drawing a call works in (main thread, once resolved); another than the active one shows on its caption.</summary>
-        public static void SetDocument(AgentStep step, string name, bool active)
+        public static void SetDocument(AgentStep step, string name, bool active, bool background = false)
         {
             if (step == null || string.IsNullOrEmpty(name)) return;
             step.Document = name;
+            step.Background = background;
             if (!active)
             {
                 step.Caption += " · in " + System.IO.Path.GetFileName(name);
@@ -490,6 +493,7 @@ namespace T3LabCAD.Core
                 }
                 Feed.Insert(0, step);
                 if (Feed.Count > FeedSize) Feed.RemoveAt(Feed.Count - 1);
+                NoteFile(step);
                 if (step.State == StepState.Ok && !string.IsNullOrEmpty(step.Document))
                 {
                     if (!Touched.TryGetValue(step.Document, out HashSet<string> set))
@@ -675,6 +679,11 @@ namespace T3LabCAD.Core
                 return args.Bool("copy", false) || (args.Str("operation") ?? "").StartsWith("array", StringComparison.OrdinalIgnoreCase)
                     ? ActionKind.Create : ActionKind.Modify;
             if (def.Name == "replace_text" && args.Bool("dry_run", false)) return ActionKind.Read;
+            if (def.Name == "entity_data" || def.Name == "drawing_properties")
+            {
+                string act = (args.Str("action") ?? "").ToLowerInvariant();
+                return act == "get" ? ActionKind.Read : act == "delete" ? ActionKind.Delete : ActionKind.Modify;
+            }
             if (Kinds.TryGetValue(def.Name, out ActionKind k)) return k;
             switch (def.Kind)
             {
@@ -787,10 +796,21 @@ namespace T3LabCAD.Core
             public int Changed;
         }
 
+        internal sealed class FileView
+        {
+            public string Name, Path;
+            public bool Background, Active;
+            public int Calls, Changes;
+            public DateTime When;
+            public List<System.Drawing.Color> Agents = new List<System.Drawing.Color>();
+            public List<string> AgentNames = new List<string>();
+        }
+
         internal sealed class View
         {
             public List<AgentView> Agents = new List<AgentView>();
             public List<StepView> Feed = new List<StepView>();
+            public List<FileView> Files = new List<FileView>();
             public bool Paused, ShowOnDrawing, ZoomToWork;
             public int Touched;
         }
@@ -846,6 +866,21 @@ namespace T3LabCAD.Core
                         When = s.Started.AddSeconds(s.Seconds),
                         Changed = s.Changed,
                     });
+                }
+                foreach (FileEntry f in Files.Values.OrderByDescending(x => x.Last))
+                {
+                    var fv = new FileView
+                    {
+                        Name = Path.GetFileName(f.Path), Path = f.Path, Background = f.Background, Calls = f.Calls, Changes = f.Changes,
+                        When = f.Last, Active = string.Equals(f.Path, active, StringComparison.OrdinalIgnoreCase),
+                    };
+                    foreach (string key in f.AgentKeys)
+                    {
+                        AgentInfo a = Agents.TryGetValue(key, out AgentInfo live) ? live : Retired.TryGetValue(key, out AgentInfo old) ? old : null;
+                        fv.AgentNames.Add(a?.Name ?? Label(key));
+                        fv.Agents.Add(a?.Color ?? C(T3Style.Action("Read")));
+                    }
+                    v.Files.Add(fv);
                 }
                 return v;
             }
@@ -985,11 +1020,35 @@ namespace T3LabCAD.Core
             _overlay.Replay(doc, steps.Select(t => Tuple.Create(t.Item1.Name, t.Item1.Color, t.Item2, TargetsOf(doc.Database, t.Item2, MaxCapture))).ToList());
         }
 
+        /// <summary>A drawing on the FILES list of the bar (under Gate).</summary>
+        internal sealed class FileEntry
+        {
+            public string Path;
+            public bool Background;
+            public int Calls, Changes;
+            public DateTime Last;
+            public readonly List<string> AgentKeys = new List<string>();
+        }
+
+        /// <summary>FILES: every drawing the agents worked in (open or in the background), newest first, at most FilesMax (under Gate).</summary>
+        static void NoteFile(AgentStep step)
+        {
+            if (string.IsNullOrEmpty(step.Document)) return;
+            if (!Files.TryGetValue(step.Document, out FileEntry f)) Files[step.Document] = f = new FileEntry { Path = step.Document };
+            f.Background = step.Background;
+            f.Calls++;
+            if (step.State == StepState.Ok) f.Changes += step.Changed;
+            f.Last = DateTime.Now;
+            if (!f.AgentKeys.Contains(step.Agent)) f.AgentKeys.Add(step.Agent);
+            while (Files.Count > T3Style.FilesMax) Files.Remove(Files.OrderBy(x => x.Value.Last).First().Key);
+        }
+
         public static void ClearFeed()
         {
             lock (Gate)
             {
                 Feed.Clear();
+                Files.Clear();
                 Touched.Clear();
                 Retired.Clear();
                 foreach (AgentInfo a in AllAgents()) { a.Goal = null; a.Tasks.Clear(); a.Step = 0; a.Calls = 0; a.Changes = 0; }

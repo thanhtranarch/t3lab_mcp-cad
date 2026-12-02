@@ -110,6 +110,7 @@ namespace T3LabCAD.Core
             CivilTools.Register();
             ViewTools.Register();
             CommandTools.Register();
+            DataTools.Register();
         }
 
         public static void Add(string name, string title, ToolKind kind, string description, string schema, ToolHandler handler,
