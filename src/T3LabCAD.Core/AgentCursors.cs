@@ -679,6 +679,11 @@ namespace T3LabCAD.Core
                 return args.Bool("copy", false) || (args.Str("operation") ?? "").StartsWith("array", StringComparison.OrdinalIgnoreCase)
                     ? ActionKind.Create : ActionKind.Modify;
             if (def.Name == "replace_text" && args.Bool("dry_run", false)) return ActionKind.Read;
+            if (def.Name == "entity_data" || def.Name == "drawing_properties")
+            {
+                string act = (args.Str("action") ?? "").ToLowerInvariant();
+                return act == "get" ? ActionKind.Read : act == "delete" ? ActionKind.Delete : ActionKind.Modify;
+            }
             if (Kinds.TryGetValue(def.Name, out ActionKind k)) return k;
             switch (def.Kind)
             {
