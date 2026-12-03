@@ -76,7 +76,7 @@ namespace T3LabCAD.Core
     /// The content of the bar, laid out like T3Lab Revit MCP's bar (same order, words and T3Style colours; COLORTHEME picks
     /// light or dark): a header (how many agents, their state), then per agent a card with its pointer, name, status, counts,
     /// goal, plan with progress and the band of what runs now; RECENT, one line per step (agent chip, time); then Show on
-    /// drawing / Follow and Pause / Select changes / Replay / Clear. One owner-drawn canvas (scrolls when taller) + controls.
+    /// drawing / Follow and Pause / Select / Replay / Clear. One owner-drawn canvas (scrolls when taller) + controls.
     /// </summary>
     internal sealed class ActivityView : UserControl
     {
@@ -106,7 +106,7 @@ namespace T3LabCAD.Core
 
         /// <summary>
         /// Under the canvas: the two check boxes on one line, then the buttons in equal columns: four in a row when they
-        /// fit, else two rows of two. Short buttons (text + 6 px at 100 %).
+        /// fit, else two rows of two (one column only when even that would cut a label). Short buttons (text + 6 px at 100 %).
         /// </summary>
         sealed class Footer : Panel
         {
@@ -146,8 +146,9 @@ namespace T3LabCAD.Core
                 if (buttons.Count > 0)
                 {
                     int widest = buttons.Max(b => TextRenderer.MeasureText(b.Text, b.Font).Width) + S(14);
-                    // all in one row when every label fits, else two columns (a label too long ends in … and shows whole on hover)
-                    int cols = buttons.Count * widest + (buttons.Count - 1) * gap <= width ? buttons.Count : Math.Min(2, buttons.Count);
+                    // the most equal columns in which every label shows whole: 4, else 2, else 1 (a very narrow bar)
+                    int cols = buttons.Count;
+                    while (cols > 1 && cols * widest + (cols - 1) * gap > width) cols = cols > 2 ? 2 : 1;
                     int w = (width - (cols - 1) * gap) / cols, h = TextRenderer.MeasureText("Ag", Font).Height + S(6);
                     for (int i = 0; i < buttons.Count; i++)
                     {
@@ -230,7 +231,7 @@ namespace T3LabCAD.Core
 
         Button MakeButton(string text, string tip, EventHandler click)
         {
-            var b = new Button { Text = text, FlatStyle = FlatStyle.Flat, Margin = Padding.Empty, Padding = Padding.Empty, TextAlign = ContentAlignment.MiddleCenter, AutoEllipsis = true };
+            var b = new Button { Text = text, FlatStyle = FlatStyle.Flat, Margin = Padding.Empty, Padding = Padding.Empty, TextAlign = ContentAlignment.MiddleCenter };
             _tips.SetToolTip(b, tip);
             b.Click += (s, e) =>
             {
