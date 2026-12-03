@@ -104,8 +104,68 @@ namespace T3LabCAD.Core
             }
         }
 
+        /// <summary>
+        /// Under the canvas: the two check boxes on one line, then the buttons in equal columns: four in a row when they
+        /// fit, else two rows of two. Short buttons (text + 6 px at 100 %).
+        /// </summary>
+        sealed class Footer : Panel
+        {
+            float K => DeviceDpi / 96f;
+
+            int S(float px) => (int)Math.Round(px * K);
+
+            protected override void OnResize(EventArgs e)
+            {
+                base.OnResize(e);
+                PerformLayout();
+            }
+
+            protected override void OnLayout(LayoutEventArgs e)
+            {
+                base.OnLayout(e);
+                int pad = S(8), gap = S(4), width = ClientSize.Width - 2 * pad;
+                if (width <= 0) return;
+                int x = pad, y = S(6), line = 0;
+                var buttons = new List<Button>();
+                foreach (Control c in Controls)
+                {
+                    if (c is Button b) { buttons.Add(b); continue; }
+                    Size size = c.GetPreferredSize(Size.Empty);
+                    if (x > pad && x + size.Width > pad + width)
+                    {
+                        x = pad;
+                        y += line + gap;
+                        line = 0;
+                    }
+                    c.SetBounds(x, y, size.Width, size.Height);
+                    x += size.Width + S(14);
+                    line = Math.Max(line, size.Height);
+                }
+                y += line + S(6);
+
+                if (buttons.Count > 0)
+                {
+                    int widest = buttons.Max(b => TextRenderer.MeasureText(b.Text, b.Font).Width) + S(14);
+                    // all in one row when every label fits, else two columns (a label too long ends in … and shows whole on hover)
+                    int cols = buttons.Count * widest + (buttons.Count - 1) * gap <= width ? buttons.Count : Math.Min(2, buttons.Count);
+                    int w = (width - (cols - 1) * gap) / cols, h = TextRenderer.MeasureText("Ag", Font).Height + S(6);
+                    for (int i = 0; i < buttons.Count; i++)
+                    {
+                        int col = i % cols, row = i / cols;
+                        // the last column takes the pixels the division left over, so the right edges line up
+                        int bw = col == cols - 1 ? pad + width - (pad + col * (w + gap)) : w;
+                        buttons[i].SetBounds(pad + col * (w + gap), y + row * (h + gap), bw, h);
+                    }
+                    int rows = (buttons.Count + cols - 1) / cols;
+                    y += rows * h + (rows - 1) * gap;
+                }
+                int height = y + S(8);
+                if (Height != height) Height = height;
+            }
+        }
+
         readonly Canvas _canvas = new Canvas { Dock = DockStyle.Fill };
-        readonly FlowLayoutPanel _buttons = new FlowLayoutPanel { Dock = DockStyle.Bottom, AutoSize = true, Padding = new Padding(6, 4, 6, 6), WrapContents = true };
+        readonly Footer _buttons = new Footer { Dock = DockStyle.Bottom };
         readonly Button _pause, _select, _replay, _clear;
         readonly CheckBox _onDrawing, _follow;
         readonly ToolTip _tips = new ToolTip();
@@ -147,7 +207,6 @@ namespace T3LabCAD.Core
             Font = _font;
             _onDrawing = MakeCheck(T3Style.ShowOn(Place), "show_on_drawing", T3Style.ShowOnTip(Place));
             _follow = MakeCheck(T3Style.Follow, "zoom_to_work", T3Style.FollowTip(Host));
-            _buttons.SetFlowBreak(_follow, true);
             _pause = MakeButton(T3Style.Pause, T3Style.PauseTip, (s, e) => AgentCursors.SetPaused(!_model.Paused));
             _select = MakeButton(T3Style.Select, T3Style.SelectTip("entity"), (s, e) => AgentCursors.SelectTouched());
             _replay = MakeButton(T3Style.Replay, T3Style.ReplayTip, (s, e) => AgentCursors.Replay());
@@ -171,7 +230,7 @@ namespace T3LabCAD.Core
 
         Button MakeButton(string text, string tip, EventHandler click)
         {
-            var b = new Button { Text = text, AutoSize = true, FlatStyle = FlatStyle.Flat, Margin = new Padding(2), Padding = new Padding(4, 1, 4, 1) };
+            var b = new Button { Text = text, FlatStyle = FlatStyle.Flat, Margin = Padding.Empty, Padding = Padding.Empty, TextAlign = ContentAlignment.MiddleCenter, AutoEllipsis = true };
             _tips.SetToolTip(b, tip);
             b.Click += (s, e) =>
             {
@@ -184,7 +243,7 @@ namespace T3LabCAD.Core
 
         CheckBox MakeCheck(string text, string option, string tip)
         {
-            var c = new CheckBox { Text = text, AutoSize = true, Margin = new Padding(4, 4, 8, 2) };
+            var c = new CheckBox { Text = text, AutoSize = true, Margin = Padding.Empty };
             _tips.SetToolTip(c, tip);
             c.CheckedChanged += (s, e) => { if (!_updating) AgentCursors.SetOption(option, c.Checked); };
             _buttons.Controls.Add(c);
@@ -235,6 +294,7 @@ namespace T3LabCAD.Core
                 _follow.Enabled = view.ShowOnDrawing;
                 _select.Text = T3Style.SelectLabel(view.Touched);
                 _select.Enabled = view.Touched > 0;
+                _buttons.PerformLayout();
                 ApplyTheme();
             }
             finally { _updating = false; }
