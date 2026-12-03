@@ -163,14 +163,14 @@ Giống hệt Agent Cursors của T3Lab Revit MCP (cùng bố cục, chữ, màu
 
 - **Bảng hoạt động** (palette, dock trái / phải, sáng / tối theo `COLORTHEME`): mỗi AI app (tên lấy từ MCP `clientInfo`: Claude, Claude Code, Cursor, ChatGPT...): con trỏ màu, tên, trạng thái, số lần gọi · số thay đổi, mục tiêu, kế hoạch *Step 2/5* + thanh tiến độ + ✓ ▸ ○, dải màu của việc đang chạy (đọc, tạo, sửa, xoá, file, xem, lệnh); rồi **RECENT**: 6 bước gần nhất (✓ ⏸ – ✕, "Claude · 12 s ago", số thay đổi · giây hoặc lỗi; "–" = không chạy vì AutoCAD bận). Trạng thái: *In line · 1 ahead* (xếp hàng sau AI khác, dải vàng) · *Waiting for AutoCAD* (tới lượt nhưng AutoCAD đang mở dialog) · *Working 12 s* · *Thinking ···* (vừa xong một bước, chờ model, 20 s) · *Idle · last step 3 min ago*.
 - **Mỗi chat một agent:** hai cửa sổ Claude Code là "Claude Code" và "Claude Code 2", hai màu, hai con trỏ.
-- **Nút** (cùng thứ tự với Revit): *Pause / Resume* (AI chỉ được đọc / xem; tool sửa bản vẽ hoặc ghi file bị từ chối kèm lời nhắn cho AI, kể cả lệnh đang chờ) · *Select changes* (chọn và zoom tới đối tượng AI đã tạo / sửa) · *Replay* (chiếu lại các bước trên bản vẽ) · *Clear*.
+- **Nút** (cùng thứ tự với Revit): *Pause / Resume* (AI chỉ được đọc / xem; tool sửa bản vẽ hoặc ghi file bị từ chối kèm lời nhắn cho AI, kể cả lệnh đang chờ) · *Select* (chọn và zoom tới đối tượng AI đã tạo / sửa) · *Replay* (chiếu lại các bước trên bản vẽ) · *Clear*.
 - **Show on drawing** (mặc định bật, như Revit): con trỏ của từng AI lướt tới chỗ đang làm, khung xanh lá = tạo mới, xanh dương = sửa, dấu × đỏ = xoá, xám = đọc (kèm đối tượng + layer). Chỉ là hình tạm (transient), không vào bản vẽ, không vào Undo, không in.
   - Tag con trỏ nền pastel + chữ đậm màu, ghi **thứ vừa làm**: "Claude · Line 3450", "Circle Ø1000", "Block Door-900", "Line ×4"; lúc chạy ghi việc đang làm, giữa hai bước ghi "thinking ···".
   - **Vẽ theo (draw-along):** line, polyline, arc, circle mới tạo → con trỏ chạy dọc từ đầu tới cuối, kèm một vệt màu.
   - Hai AI cùng trỏ một chỗ thì đứng lệch nhau.
 - **Follow:** tự zoom tới vùng AI vừa làm (như Follow của Revit).
 - AI có thể gọi `t3lab_narrate` (goal, tasks, step, done) để bảng hiện kế hoạch; không gọi thì bảng vẫn hiện từng tool.
-- Lựa chọn lưu ở `%APPDATA%\T3LabCAD\agent_cursors.json`. Nút X chỉ đóng bảng: `T3CURSORS` mở lại, gõ khi bảng đang mở thì tắt hẳn. Bước đọc / xem chỉ di chuyển con trỏ (không khung, không zoom). "Select changes" chỉ chọn đối tượng AI đã sửa trong bản vẽ và space đang mở. Mọi lỗi của phần hiển thị chỉ ghi log, không làm hỏng lời gọi tool.
+- Lựa chọn lưu ở `%APPDATA%\T3LabCAD\agent_cursors.json`. Nút X chỉ đóng bảng: `T3CURSORS` mở lại, gõ khi bảng đang mở thì tắt hẳn. Bước đọc / xem chỉ di chuyển con trỏ (không khung, không zoom). "Select" chỉ chọn đối tượng AI đã sửa trong bản vẽ và space đang mở. Mọi lỗi của phần hiển thị chỉ ghi log, không làm hỏng lời gọi tool.
 
 Ý tưởng con trỏ nhiều agent tham khảo từ [swarm-cursors](https://github.com/thanhtranarch/swarm-cursors) (chỉ lấy ý tưởng, không dùng mã).
 
