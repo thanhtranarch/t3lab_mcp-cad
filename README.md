@@ -19,7 +19,7 @@ Claude ──stdio MCP──> bridge.py (%APPDATA%\T3LabCAD) ──TCP 127.0.0.1
 
 | Phần | Vai trò |
 |---|---|
-| `src/T3LabCAD.Loader` | DLL AutoCAD load (bundle autoloader). Lệnh `T3MCP` (Start / Stop) `/ T3MCPSTART / T3MCPSTOP / T3MCPSTATUS / T3MCPRELOAD / T3CURSORS / T3MCPCONNECT`, panel **T3Lab MCP** trong tab ribbon **Add-ins** có sẵn của AutoCAD (không tạo tab riêng). Nạp Core từ bytes nên Core thay được khi AutoCAD đang chạy. |
+| `src/T3LabCAD.Loader` | DLL AutoCAD load (bundle autoloader). Lệnh `T3MCP` (Start / Stop) `/ T3MCPSTART / T3MCPSTOP / T3MCPSTATUS / T3MCPSETTINGS / T3MCPRELOAD / T3CURSORS / T3MCPCONNECT`, panel **T3Lab MCP** trong tab ribbon **Add-ins** có sẵn của AutoCAD (không tạo tab riêng). Nạp Core từ bytes nên Core thay được khi AutoCAD đang chạy. |
 | `src/T3LabCAD.Core` | Server TCP (chỉ localhost), chạy tool trên main thread của AutoCAD, mỗi thay đổi = 1 bước Undo. |
 | `bridge/t3lab_cad_bridge.py` | MCP server stdio (chỉ dùng thư viện chuẩn Python). Kết nối được cả khi AutoCAD đóng, tự cache danh sách tool, hỗ trợ nhiều AutoCAD cùng lúc. |
 
@@ -155,7 +155,7 @@ Cùng nút, thứ tự, icon (T3 Space Line của t3lab-revit-api, theo `COLORTH
 | **Start / Stop** | `T3MCP` | Bật/tắt server MCP. Tắt thì lần mở AutoCAD sau cũng không tự chạy (file `%APPDATA%\T3LabCAD\autostart.off`) tới khi bấm Start (`T3MCPSTART` / `T3MCPSTOP` vẫn dùng được) |
 | **Agent Cursors** | `T3CURSORS` | Bật/tắt bảng theo dõi AI (server đang tắt thì bật luôn server) |
 | **Connect AI** | `T3MCPCONNECT` | Thêm AutoCAD vào mọi AI app trên máy (Claude Desktop, Claude Code, Codex, Cursor, VS Code, Gemini CLI, Windsurf, Antigravity), hoặc chọn *Check* để chỉ kiểm tra. Chạy `register_mcp.py` (giống của Revit) trong một cửa sổ console |
-| **Status** · **Reload** | `T3MCPSTATUS` · `T3MCPRELOAD` | Port, tool, số lần gọi, hàng đợi, Agent Cursors, log · nạp lại `T3LabCAD.Core.dll` sau khi cập nhật |
+| **Status** · **Settings** · **Reload** | `T3MCPSTATUS` · `T3MCPSETTINGS` · `T3MCPRELOAD` | Port, tool, số lần gọi, hàng đợi, Agent Cursors, log · [MCP Settings](#mcp-settings) · nạp lại `T3LabCAD.Core.dll` sau khi cập nhật |
 
 ## Agent Cursors — xem AI đang làm gì
 
@@ -174,9 +174,24 @@ Giống hệt Agent Cursors của T3Lab Revit MCP (cùng bố cục, chữ, màu
 
 Ý tưởng con trỏ nhiều agent tham khảo từ [swarm-cursors](https://github.com/thanhtranarch/swarm-cursors) (chỉ lấy ý tưởng, không dùng mã).
 
+## MCP Settings
+
+Một cửa sổ nhỏ, bản gọn của MCP Control trong T3Lab Lite, giống hệt nhau ở 5 T3Lab MCP (`bridge/t3lab_mcp_settings.py`).
+Mở bằng nút **Settings** (Add-ins › T3Lab MCP) hoặc lệnh `T3MCPSETTINGS`, nút **Settings** trên T3Lab Agent Bar, hoặc `python -I "%APPDATA%\T3LabCAD\bridge.py" settings`.
+
+| Tab | Việc |
+|---|---|
+| **Connect** | *Connect all AI apps* · *Check* · *Remove* (chạy `bridge.py connect`, kết quả hiện ngay trong cửa sổ) · đoạn JSON `mcpServers` + *Copy* cho AI app khác |
+| **Settings** | AI được làm gì: *Read only* / *Change* / *Everything* (= `--tier` read · trusted · experimental) · tool bị chặn (`--deny`) · thời gian chờ lượt tối đa (`--queue-wait`) · audit log · khởi động server cùng AutoCAD (`autostart.off`) |
+
+Lưu ở `%APPDATA%\T3LabCAD\settings.json`, áp cho **mọi** AI app dùng AutoCAD từ lệnh gọi kế tiếp (không cần restart AI app).
+Cờ `--tier` / `--deny` hoặc biến `T3LABCAD_*` trong config của một AI app vẫn thắng cho app đó. Không có tool MCP nào đổi
+được cài đặt này: chỉ người dùng (cửa sổ hoặc `bridge.py settings set tier=read deny=a,b queue_wait_s=60 audit=off`).
+Python nhúng (embeddable) không có tkinter: khi đó cửa sổ mở `settings.json` trong Notepad.
+
 ## Lệnh: nút, lệnh gõ, CLI, tool MCP
 
-Mọi việc trên ribbon đều làm được từ dòng lệnh (`B` = `python -I "%APPDATA%\T3LabCAD\bridge.py"`) và — trừ Start / Stop, Connect AI — từ AI app qua MCP. Cùng bảng ở README của T3Lab Revit MCP.
+Mọi việc trên ribbon đều làm được từ dòng lệnh (`B` = `python -I "%APPDATA%\T3LabCAD\bridge.py"`) và — trừ Start / Stop, Connect AI, Settings — từ AI app qua MCP. Cùng bảng ở README của T3Lab Revit MCP.
 
 | Việc | Revit (Add-Ins › T3Lab MCP) | AutoCAD (Add-ins › T3Lab MCP · lệnh gõ) | Dòng lệnh | Tool MCP |
 |---|---|---|---|---|
@@ -184,6 +199,7 @@ Mọi việc trên ribbon đều làm được từ dòng lệnh (`B` = `python 
 | Agent Cursors | Agent Cursors | Agent Cursors · `T3CURSORS` | `B cursors status\|on\|pause` | `agent_cursors` (status · on · pause) |
 | Tắt Agent Cursors · Resume | nút trên thanh / ribbon | nút trên bảng / `T3CURSORS` | — (chỉ người dùng) | — (chỉ người dùng) |
 | Kết nối AI app | Connect AI | Connect AI · `T3MCPCONNECT` | `B connect [--check] [--remove]` | — |
+| Cài đặt MCP | Settings | Settings · `T3MCPSETTINGS` | `B settings` (cửa sổ) · `B settings show` · `B settings set tier=read ...` | — (chỉ người dùng) |
 | Trạng thái | Status | Status · `T3MCPSTATUS` | `B status` | `get_revit_context` / `get_status` |
 | Nạp lại core | Reload | Reload · `T3MCPRELOAD` | `B reload` | `reload_addin` |
 | Mọi tool | — | — | `B call <tool> --tham_so=giá_trị` | chính tool đó |
@@ -320,6 +336,7 @@ Test:
 
 ```bash
 python -I tests/smoke_bridge.py
+python -I tests/test_settings.py
 ```
 
 ```bash

@@ -57,6 +57,28 @@ namespace T3LabCAD.Loader
             catch (Exception ex) { CoreHost.Write("T3Lab CAD MCP: could not open the console: " + ex.Message); }
         }
 
+        /// <summary>
+        /// Settings (T3MCPSETTINGS, ribbon): %APPDATA%\T3LabCAD\t3lab_mcp_settings.py with pythonw (no console behind it).
+        /// Returns the line for the command line.
+        /// </summary>
+        internal static string OpenSettings()
+        {
+            string script = Path.Combine(Settings.DataDir, "t3lab_mcp_settings.py");
+            if (!File.Exists(script)) return "T3Lab CAD MCP: " + script + " is missing. Install again (scripts/install.ps1).";
+            string python = FindPython();
+            if (python == null) return "T3Lab CAD MCP: no Python 3 found. Install Python 3 (python.org or the Microsoft Store), then try again.";
+            string windowed = Path.Combine(Path.GetDirectoryName(python) ?? "", "pythonw.exe");
+            try
+            {
+                Process.Start(new ProcessStartInfo(File.Exists(windowed) ? windowed : python, $"-I \"{script}\" --host=AutoCAD")
+                {
+                    UseShellExecute = false, CreateNoWindow = true,
+                });
+                return "T3Lab CAD MCP: MCP Settings opened in its own window.";
+            }
+            catch (Exception ex) { return "T3Lab CAD MCP: could not open MCP Settings: " + ex.Message; }
+        }
+
         /// <summary>A real python.exe (the client configs keep its path): PATH, per-user / all-users installs, the py launcher, the Store.</summary>
         static string FindPython()
         {

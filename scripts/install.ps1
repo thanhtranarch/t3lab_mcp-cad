@@ -83,6 +83,7 @@ Step "Bridge -> $data\bridge.py"
 New-Item -ItemType Directory -Force $data | Out-Null
 Copy-Item "$root\bridge\t3lab_cad_bridge.py" "$data\bridge.py" -Force
 Copy-Item "$root\bridge\t3lab_agent_bar.py" "$data\t3lab_agent_bar.py" -Force   # T3Lab Agent Bar: bridge.py bar
+Copy-Item "$root\bridge\t3lab_mcp_settings.py" "$data\t3lab_mcp_settings.py" -Force   # MCP Settings: bridge.py settings, ribbon Settings
 Copy-Item "$root\scripts\register_mcp.py" "$data\register_mcp.py" -Force   # Connect AI on the ribbon runs it
 if (Test-Path "$root\bridge\tools_snapshot.json") { Copy-Item "$root\bridge\tools_snapshot.json" "$data\tools_snapshot.json" -Force }
 
