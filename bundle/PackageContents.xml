@@ -23,6 +23,7 @@
         <Command Local="T3MCPSTART" Global="T3MCPSTART" />
         <Command Local="T3MCPSTOP" Global="T3MCPSTOP" />
         <Command Local="T3MCPSTATUS" Global="T3MCPSTATUS" />
+        <Command Local="T3MCPSETTINGS" Global="T3MCPSETTINGS" />
         <Command Local="T3MCPRELOAD" Global="T3MCPRELOAD" />
       </Commands>
     </ComponentEntry>
@@ -37,6 +38,7 @@
         <Command Local="T3MCPSTART" Global="T3MCPSTART" />
         <Command Local="T3MCPSTOP" Global="T3MCPSTOP" />
         <Command Local="T3MCPSTATUS" Global="T3MCPSTATUS" />
+        <Command Local="T3MCPSETTINGS" Global="T3MCPSETTINGS" />
         <Command Local="T3MCPRELOAD" Global="T3MCPRELOAD" />
       </Commands>
     </ComponentEntry>
@@ -51,6 +53,7 @@
         <Command Local="T3MCPSTART" Global="T3MCPSTART" />
         <Command Local="T3MCPSTOP" Global="T3MCPSTOP" />
         <Command Local="T3MCPSTATUS" Global="T3MCPSTATUS" />
+        <Command Local="T3MCPSETTINGS" Global="T3MCPSETTINGS" />
         <Command Local="T3MCPRELOAD" Global="T3MCPRELOAD" />
       </Commands>
     </ComponentEntry>
