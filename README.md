@@ -52,7 +52,7 @@ Script sẽ:
 Sau đó **khởi động lại Claude Desktop**. Trong AutoCAD gõ `T3MCPSTATUS` (hoặc nút **Status**) để kiểm tra — cùng các dòng với Status của T3Lab Revit MCP:
 
 ```
-T3Lab CAD MCP v1.6.0: listening on 127.0.0.1:48900
+T3Lab CAD MCP v1.0.0: listening on 127.0.0.1:48900
 65 tools · 0 calls · last: none
 Queue: free
 Agent Cursors: off
@@ -339,16 +339,7 @@ Log: `%APPDATA%\T3LabCAD\logs\t3labcad.log`.
 
 | Version | Nội dung |
 |---|---|
-| 3.0.0 | Version chung cho mọi T3Lab MCP, theo MCP của t3lab-revit-api (bridge 3.0.0). Agent Cursors: **RECENT** giữ 30 bước, 6 dòng hiện, phần còn lại **cuộn** (vị trí cuộn giữ nguyên khi có bước mới); mục **FILES** mới liệt kê mọi bản vẽ agent đã làm việc (cả bản vẽ mở trên nền, nhãn `background`), 5 dòng hiện, còn lại cuộn. Bridge: nhật ký `activity.jsonl` (start / end mỗi call, không ghi giá trị tham số) và lệnh `bridge.py bar` mở **T3Lab Agent Bar** — một cửa sổ cuộn qua mọi action và mọi file của mọi T3Lab MCP (Revit, AutoCAD, SketchUp, Archicad). Thiết kế chung: `docs/agent-cursors-ui.md`. Tool mới: `entity_data` (đọc / ghi / ghi đè / xoá dữ liệu key-value trên entity hoặc bản vẽ, và xdata của một app), `drawing_properties` (DWGPROPS: title, author, custom properties). |
-| 1.6.0 | Bảng Agent Cursors gọn hơn và không còn chữ chồng nhau ở màn hình scale 125–150 %: mọi khoảng cách tính theo font và DPI, chữ vẽ bằng `TextRenderer`. Dòng đầu `N agents` + trạng thái chung, mỗi agent một card (tên cắt `…` trước trạng thái, thanh tiến độ sau `Step 2/4`, task một dòng có số), RECENT mỗi bước một dòng với chip tên agent và thời gian ngắn (`18 s`), dòng thứ hai chỉ khi lỗi hoặc có thay đổi; cuộn khi dài. Bridge 1.1.1: dòng lệnh từ chối chữ bị shell đổi thành `?` (`Tri?n khai`, exit 2, không chạy gì) và chỉ cách gửi bằng `--json-file` UTF-8 hoặc `\u`. |
-| 1.5.0 | Tên server **`t3lab-cad-mcp`** (cùng kiểu `t3lab-revit-mcp`; Connect AI thay entry cũ `t3lab-autocad`), biến môi trường `T3LABCAD_*`. Nhiều bản vẽ cùng lúc: `autocad_document` cho 34 tool (bản vẽ mở khác hoặc mở trên nền), `open_document background=true`, lưu / đóng bằng `document=`; `check_tool_scopes.py`. Dòng lệnh: `bridge.py status / tools / help / call / cursors / reload / connect / verify`; tool `agent_cursors`. Đồng bộ với T3Lab Revit MCP: cùng ribbon (Start / Stop · Agent Cursors · Connect AI · Status / Reload, icon T3 Space Line), cùng bảng Agent Cursors (bố cục, chữ, màu `T3Style`, nút Pause · Select changes · Replay · Clear, Show on drawing · Follow), cùng dòng Status. Mới: `T3MCP` (Start / Stop, tắt thì giữ tắt), `T3MCPCONNECT` (Connect AI cho 8 AI app, `register_mcp.py` mới). Ribbon: panel **T3Lab MCP** nằm trong tab **Add-ins** của AutoCAD, không còn tab "T3Lab" riêng. Hàng đợi công bằng cho nhiều AI (`Conductor.cs`, `autocad_busy` thay vì chạy muộn), lỗi dạng JSON có `error_code`. Bridge 1.1.0: `--tier` / `--deny` / `--agent` / `--lane` / `--queue-wait`, nhật ký audit, mỗi chat một agent. Agent Cursors: trạng thái in line / waiting for AutoCAD / thinking / last step ago, tag pastel ghi đối tượng ("Line 3450"), vẽ theo line / polyline / arc mới, con trỏ không đè nhau. |
-| 1.4.0 | 55 → 65 tool. `edit_geometry` thêm extend, trim, break, fillet, chamfer. `space: "block:TÊN"` sửa định nghĩa block. `transform_entities` thêm align, array_rect, array_polar. Field trong text / mtext + `update_fields`. `set_page_setup`, `layer_state`, `attach_underlay`, `export_entities` (WBLOCK), `set_ucs`, `attach_point_cloud`, `civil_query`, `civil_points` (Civil 3D). **Agent Cursors**: bảng hoạt động + con trỏ AI trên bản vẽ (`T3CURSORS`), `t3lab_narrate`. |
-| 1.3.0 | 47 → 55 tool. `measure`, `quantity_takeoff`, `extract_block_data` (CSV), `replace_text`, `edit_geometry` (offset, join, boundary), `sync_block_attributes`, `import_from_drawing`, `set_viewport`. `add_entities` thêm table, mleader, attdef, dim radius / diameter / angular / arc / ordinate / chain. `update_entities` thêm dynamic block property, đỉnh polyline, ô table, draw order. `query_entities` thêm length / area, lọc màu / linetype / closed, `totals`. |
-| 1.2.0 | 27 → 47 tool. File (`list_drawing_files`, `rename_document`, `delete_drawing_file`; `save_document` bản sao / bản cũ; `new_document save_as`), layout + viewport, text / dim style, linetype, `list_named_objects` / `rename_object` / `delete_object` / `purge`, group, named view, xref, `explode_entities`, `export_pdf`, `publish_pdf`. `scripts/gen_tools_snapshot.py` + kiểm tra trong CI. |
-| 1.1.2 | Icon ribbon T3Lab không bị cắt; nút play / stop đặc. |
-| 1.1.1 | Icon ribbon theo giao diện sáng / tối của AutoCAD. |
-| 1.1.0 | Hỗ trợ AutoCAD / Civil 3D 2022–2027 (R24, R25, R26); file `T3LabCAD.zip` cho MCP Control; release mỗi khi merge vào `main`. |
-| 1.0.0 | Add-in AutoCAD + bridge stdio, 27 tool. |
+| 1.0.0 | Bản phát hành duy nhất, version chung 1.0.0 cho mọi T3Lab MCP (Revit, CAD, SketchUp, Archicad, Tekla); gộp toàn bộ lịch sử trước. Add-in AutoCAD / Civil 3D 2022–2027 (panel **T3Lab MCP** trên tab Add-ins), server `t3lab-cad-mcp`, nhiều bản vẽ cùng lúc (cả bản vẽ mở trên nền), hàng đợi công bằng (`autocad_busy`), Agent Cursors (RECENT 30 bước + FILES, cuộn), bridge stdio + CLI, `activity.jsonl` + T3Lab Agent Bar. |
 
 ## Dự kiến (chưa làm)
 
