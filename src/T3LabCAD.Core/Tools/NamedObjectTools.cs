@@ -62,7 +62,7 @@ namespace T3LabCAD.Core
                 Obj(P("kinds", EnumArr("Kinds to purge (default all)", PurgeKinds)),
                     P("names", Strs("Only these names, wildcards allowed (default all)")),
                     P("dry_run", Bool("Report what would be purged, change nothing (default false)"))),
-                Purge, destructive: true);
+                Purge, destructive: true, preview: true);
 
             Registry.Add("set_group", "Create or edit group", ToolKind.Write,
                 "Create a named group of entities (if missing) and/or edit it: add handles, remove_handles, description, selectable. " +
@@ -74,7 +74,7 @@ namespace T3LabCAD.Core
                     P("remove_handles", Strs("Entities to take out of the group")),
                     P("description", Str("Group description")),
                     P("selectable", Bool("Selecting one member selects the whole group (default true)"))),
-                SetGroup);
+                SetGroup, preview: true);
         }
 
         // ---------------------------------------------------------------- helpers

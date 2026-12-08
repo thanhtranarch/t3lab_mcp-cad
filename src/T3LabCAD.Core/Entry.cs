@@ -36,6 +36,13 @@ namespace T3LabCAD.Core
             ActiveDocument = AcApp.DocumentManager.MdiActiveDocument?.Name ?? "";
 
             Registry.Build();
+            // wire protocol 1: the token before the first request can arrive (Auth.cs)
+            try { Auth.Start(Auth.DefaultFile, Auth.OtherInstanceAnswers(PortMin, PortMax)); }
+            catch (Exception ex)
+            {
+                Auth.UseForTest(Auth.NewToken());   // nobody can read it: every client is refused until a restart writes the file
+                Log.Error("auth token: could not write " + Auth.DefaultFile + ": " + ex.Message);
+            }
             Main = new MainThread();
             var server = new Server(Rpc.Handle);
             try { server.Start(PortMin, PortMax); }
@@ -48,6 +55,7 @@ namespace T3LabCAD.Core
             _server = server;
             AcApp.DocumentManager.DocumentActivated += OnDocumentActivated;
             AcApp.DocumentManager.DocumentDestroyed += OnDocumentDestroyed;
+            AcApp.DocumentManager.DocumentToBeDestroyed += OnDocumentToBeDestroyed;
             AgentCursors.Load();
             Log.Info($"started v{Version} on 127.0.0.1:{server.Port}, {Registry.Count} tools, pid {Process.GetCurrentProcess().Id}");
         }
@@ -57,12 +65,16 @@ namespace T3LabCAD.Core
             if (_server == null) return;
             AcApp.DocumentManager.DocumentActivated -= OnDocumentActivated;
             AcApp.DocumentManager.DocumentDestroyed -= OnDocumentDestroyed;
+            AcApp.DocumentManager.DocumentToBeDestroyed -= OnDocumentToBeDestroyed;
+            try { Preview.StopAll(); }
+            catch (Exception ex) { Log.Error("preview: " + ex.Message); }
             try { AgentCursors.Shutdown(); }
             catch (Exception ex) { Log.Error("agent cursors: " + ex.Message); }
             try { BackgroundDrawings.CloseAll(); }   // Stop runs on AutoCAD's thread (commands, reload, exit)
             catch (Exception ex) { Log.Error("background drawings: " + ex.Message); }
             _server.Stop();
             _server = null;
+            Auth.Stop();
             Main?.Dispose();
             Main = null;
             Log.Info("stopped");
@@ -86,7 +98,7 @@ namespace T3LabCAD.Core
             string last = string.IsNullOrEmpty(LastCall) ? "none" : LastCall;
             var q = Queue.Status();
             string queue = (bool)q["busy"] ? $"busy ({q["tool"]}), {q["waiting"]} waiting" : "free";
-            return $"T3Lab CAD MCP v{Version}: listening on 127.0.0.1:{_server.Port}\n{Registry.Count} tools · {CallCount} calls · last: {last}\n" +
+            return $"T3Lab CAD MCP v{Version}: listening on 127.0.0.1:{_server.Port} (wire protocol {Auth.Protocol}, token in {Auth.DefaultFile})\n{Registry.Count} tools · {CallCount} calls · last: {last}\n" +
                    $"Queue: {queue}\nAgent Cursors: {(AgentCursors.Enabled ? "on" : "off")}\nLog: {Log.FilePath}";
         }
 
@@ -110,6 +122,9 @@ namespace T3LabCAD.Core
         {
             ActiveDocument = e.Document?.Name ?? "";
         }
+
+        /// <summary>A drawing closes: its preview tokens end (review before apply).</summary>
+        static void OnDocumentToBeDestroyed(object sender, DocumentCollectionEventArgs e) => Preview.OnClosing(e.Document);
 
         static void OnDocumentDestroyed(object sender, DocumentDestroyedEventArgs e)
         {

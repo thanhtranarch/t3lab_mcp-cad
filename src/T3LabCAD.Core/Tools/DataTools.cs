@@ -34,7 +34,7 @@ namespace T3LabCAD.Core
                     P("all", Bool("delete: every key")),
                     P("xdata", Str("Work on the xdata of this registered application instead")),
                     P("list", "{'type':'array','items':{},'description':'xdata set: the values, text or numbers'}")),
-                EntityData);
+                EntityData, preview: true);
 
             Registry.Add("drawing_properties", "Drawing properties (DWGPROPS)", ToolKind.Write,
                 "The drawing's own properties, as in DWGPROPS. action=get; set (title, subject, author, keywords, comments, " +

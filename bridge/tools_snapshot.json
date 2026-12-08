@@ -978,6 +978,14 @@
       "type": "boolean",
       "description": "Make it the current layer"
      },
+     "dry_run": {
+      "type": "boolean",
+      "description": "Preview only: run the call, change nothing (the transaction is aborted) and return changes [{id (handle), category, name, field, before, after}], warnings, errors and a preview_token"
+     },
+     "preview_token": {
+      "type": "string",
+      "description": "Apply exactly what a dry run previewed: the preview_token it returned, with the same arguments. Refused (stale_preview, nothing changed) when the drawing changed since the preview"
+     },
      "autocad_document": {
       "type": "string",
       "description": "Drawing to work in: name or path of an open drawing, or of one opened in the background (open_document background=true). Default: the active drawing. It does not switch the drawing the user sees"
@@ -1008,6 +1016,14 @@
      "merge_into": {
       "type": "string",
       "description": "Layer that receives its entities"
+     },
+     "dry_run": {
+      "type": "boolean",
+      "description": "Preview only: run the call, change nothing (the transaction is aborted) and return changes [{id (handle), category, name, field, before, after}], warnings, errors and a preview_token"
+     },
+     "preview_token": {
+      "type": "string",
+      "description": "Apply exactly what a dry run previewed: the preview_token it returned, with the same arguments. Refused (stale_preview, nothing changed) when the drawing changed since the preview"
      },
      "autocad_document": {
       "type": "string",
@@ -1361,7 +1377,11 @@
      },
      "dry_run": {
       "type": "boolean",
-      "description": "Report what would be purged, change nothing (default false)"
+      "description": "Preview only: run the call, change nothing (the transaction is aborted) and return changes [{id (handle), category, name, field, before, after}], warnings, errors and a preview_token"
+     },
+     "preview_token": {
+      "type": "string",
+      "description": "Apply exactly what a dry run previewed: the preview_token it returned, with the same arguments. Refused (stale_preview, nothing changed) when the drawing changed since the preview"
      },
      "autocad_document": {
       "type": "string",
@@ -1412,6 +1432,14 @@
      "selectable": {
       "type": "boolean",
       "description": "Selecting one member selects the whole group (default true)"
+     },
+     "dry_run": {
+      "type": "boolean",
+      "description": "Preview only: run the call, change nothing (the transaction is aborted) and return changes [{id (handle), category, name, field, before, after}], warnings, errors and a preview_token"
+     },
+     "preview_token": {
+      "type": "string",
+      "description": "Apply exactly what a dry run previewed: the preview_token it returned, with the same arguments. Refused (stale_preview, nothing changed) when the drawing changed since the preview"
      },
      "autocad_document": {
       "type": "string",
@@ -1971,6 +1999,14 @@
       },
       "description": "Entities to create"
      },
+     "dry_run": {
+      "type": "boolean",
+      "description": "Preview only: run the call, change nothing (the transaction is aborted) and return changes [{id (handle), category, name, field, before, after}], warnings, errors and a preview_token"
+     },
+     "preview_token": {
+      "type": "string",
+      "description": "Apply exactly what a dry run previewed: the preview_token it returned, with the same arguments. Refused (stale_preview, nothing changed) when the drawing changed since the preview"
+     },
      "autocad_document": {
       "type": "string",
       "description": "Drawing to work in: name or path of an open drawing, or of one opened in the background (open_document background=true). Default: the active drawing. It does not switch the drawing the user sees"
@@ -2020,6 +2056,14 @@
       },
       "description": "Per-entity changes"
      },
+     "dry_run": {
+      "type": "boolean",
+      "description": "Preview only: run the call, change nothing (the transaction is aborted) and return changes [{id (handle), category, name, field, before, after}], warnings, errors and a preview_token"
+     },
+     "preview_token": {
+      "type": "string",
+      "description": "Apply exactly what a dry run previewed: the preview_token it returned, with the same arguments. Refused (stale_preview, nothing changed) when the drawing changed since the preview"
+     },
      "autocad_document": {
       "type": "string",
       "description": "Drawing to work in: name or path of an open drawing, or of one opened in the background (open_document background=true). Default: the active drawing. It does not switch the drawing the user sees"
@@ -2046,6 +2090,14 @@
        "type": "string"
       },
       "description": "Entity handles (hex strings from query_entities)"
+     },
+     "dry_run": {
+      "type": "boolean",
+      "description": "Preview only: run the call, change nothing (the transaction is aborted) and return changes [{id (handle), category, name, field, before, after}], warnings, errors and a preview_token"
+     },
+     "preview_token": {
+      "type": "string",
+      "description": "Apply exactly what a dry run previewed: the preview_token it returned, with the same arguments. Refused (stale_preview, nothing changed) when the drawing changed since the preview"
      },
      "autocad_document": {
       "type": "string",
@@ -2205,6 +2257,14 @@
       },
       "description": "mirror: two points"
      },
+     "dry_run": {
+      "type": "boolean",
+      "description": "Preview only: run the call, change nothing (the transaction is aborted) and return changes [{id (handle), category, name, field, before, after}], warnings, errors and a preview_token"
+     },
+     "preview_token": {
+      "type": "string",
+      "description": "Apply exactly what a dry run previewed: the preview_token it returned, with the same arguments. Refused (stale_preview, nothing changed) when the drawing changed since the preview"
+     },
      "autocad_document": {
       "type": "string",
       "description": "Drawing to work in: name or path of an open drawing, or of one opened in the background (open_document background=true). Default: the active drawing. It does not switch the drawing the user sees"
@@ -2262,6 +2322,14 @@
       "type": "string",
       "description": "Block description"
      },
+     "dry_run": {
+      "type": "boolean",
+      "description": "Preview only: run the call, change nothing (the transaction is aborted) and return changes [{id (handle), category, name, field, before, after}], warnings, errors and a preview_token"
+     },
+     "preview_token": {
+      "type": "string",
+      "description": "Apply exactly what a dry run previewed: the preview_token it returned, with the same arguments. Refused (stale_preview, nothing changed) when the drawing changed since the preview"
+     },
      "autocad_document": {
       "type": "string",
       "description": "Drawing to work in: name or path of an open drawing, or of one opened in the background (open_document background=true). Default: the active drawing. It does not switch the drawing the user sees"
@@ -2301,6 +2369,14 @@
      "keep_original": {
       "type": "boolean",
       "description": "Keep the original entities (default false)"
+     },
+     "dry_run": {
+      "type": "boolean",
+      "description": "Preview only: run the call, change nothing (the transaction is aborted) and return changes [{id (handle), category, name, field, before, after}], warnings, errors and a preview_token"
+     },
+     "preview_token": {
+      "type": "string",
+      "description": "Apply exactly what a dry run previewed: the preview_token it returned, with the same arguments. Refused (stale_preview, nothing changed) when the drawing changed since the preview"
      },
      "autocad_document": {
       "type": "string",
@@ -2377,11 +2453,15 @@
      },
      "dry_run": {
       "type": "boolean",
-      "description": "Count and show samples only (default false)"
+      "description": "Preview only: run the call, change nothing (the transaction is aborted) and return changes [{id (handle), category, name, field, before, after}], warnings, errors and a preview_token"
      },
      "limit": {
       "type": "integer",
       "description": "Max samples returned (default 50)"
+     },
+     "preview_token": {
+      "type": "string",
+      "description": "Apply exactly what a dry run previewed: the preview_token it returned, with the same arguments. Refused (stale_preview, nothing changed) when the drawing changed since the preview"
      },
      "autocad_document": {
       "type": "string",
@@ -2515,6 +2595,14 @@
       "type": "string",
       "description": "Layer for the new entities of offset / join / boundary (default: as the source / current layer)"
      },
+     "dry_run": {
+      "type": "boolean",
+      "description": "Preview only: run the call, change nothing (the transaction is aborted) and return changes [{id (handle), category, name, field, before, after}], warnings, errors and a preview_token"
+     },
+     "preview_token": {
+      "type": "string",
+      "description": "Apply exactly what a dry run previewed: the preview_token it returned, with the same arguments. Refused (stale_preview, nothing changed) when the drawing changed since the preview"
+     },
      "autocad_document": {
       "type": "string",
       "description": "Drawing to work in: name or path of an open drawing, or of one opened in the background (open_document background=true). Default: the active drawing. It does not switch the drawing the user sees"
@@ -2552,6 +2640,14 @@
      "remove_extra": {
       "type": "boolean",
       "description": "Remove attributes whose tag is not in the definition (default true)"
+     },
+     "dry_run": {
+      "type": "boolean",
+      "description": "Preview only: run the call, change nothing (the transaction is aborted) and return changes [{id (handle), category, name, field, before, after}], warnings, errors and a preview_token"
+     },
+     "preview_token": {
+      "type": "string",
+      "description": "Apply exactly what a dry run previewed: the preview_token it returned, with the same arguments. Refused (stale_preview, nothing changed) when the drawing changed since the preview"
      },
      "autocad_document": {
       "type": "string",
@@ -3318,6 +3414,14 @@
       "type": "array",
       "items": {},
       "description": "xdata set: the values, text or numbers"
+     },
+     "dry_run": {
+      "type": "boolean",
+      "description": "Preview only: run the call, change nothing (the transaction is aborted) and return changes [{id (handle), category, name, field, before, after}], warnings, errors and a preview_token"
+     },
+     "preview_token": {
+      "type": "string",
+      "description": "Apply exactly what a dry run previewed: the preview_token it returned, with the same arguments. Refused (stale_preview, nothing changed) when the drawing changed since the preview"
      },
      "autocad_document": {
       "type": "string",

@@ -7,11 +7,16 @@
    isError passthrough, autocad_busy passthrough, result capping, list_autocad_instances, the audit log.
 4. The command line (bridge.py tools / help / call / cursors / status / verify): typed flags, --document, exit codes.
 3. --tier=read --deny --agent: tools above the tier are hidden and refused before AutoCAD (tier_denied / tool_denied).
+5. Wire protocol 1: the bridge sends the token from APPDATA/T3LabCAD/auth_token; without it the add-in refuses.
+6. Review before apply: dry_run -> preview_token -> apply once; stale_preview; dry_run_unsupported; the shared argument hash;
+   the bridge guard (an add-in 1.0.0 without the capability never receives dry_run / preview_token).
 Uses ports 49900-49902 and a temporary APPDATA so the real cache is not touched.
 """
 
+import importlib.util
 import json
 import os
+import socket
 import subprocess
 import sys
 import tempfile
@@ -59,6 +64,23 @@ def check(label, condition, detail=""):
 check.failed = 0
 
 
+def wire(port, method, params=None, auth=None):
+    """One raw request to the (mock) add-in, as T3Lab Harness sends it."""
+    msg = {"id": 7, "method": method}
+    if params is not None:
+        msg["params"] = params
+    if auth:
+        msg["auth"] = auth
+    with socket.create_connection(("127.0.0.1", port), timeout=5) as sock:
+        sock.sendall((json.dumps(msg) + "\n").encode())
+        return json.loads(sock.makefile("rb").readline())
+
+
+def jb(result):
+    """The JSON text of a tool result."""
+    return json.loads(result["content"][0]["text"])
+
+
 def main():
     appdata = tempfile.mkdtemp(prefix="t3labcad_test_")
     # T3Lab (pyRevit) bridge variables must not reach this bridge (own prefix T3LABCAD_)
@@ -82,8 +104,9 @@ def main():
     c.close()
 
     # 2. mock add-in
-    mock = subprocess.Popen([sys.executable, "-I", MOCK, str(PORT)], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+    mock = subprocess.Popen([sys.executable, "-I", MOCK, str(PORT)], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, env=env)
     mock.stdout.readline()
+    old = None
     try:
         c = Client(env)
         c.request("initialize", {"protocolVersion": "2099-01-01", "capabilities": {}, "clientInfo": {"name": "Claude Code", "version": "2.1"}})
@@ -208,8 +231,106 @@ def main():
         problems = {os.path.basename(x["path"]): x["problem"] for x in json.loads(out)["failed"]}
         check("cli verify: empty and wrong header found -> exit 1", code == 1 and problems.get("c.pdf") == "empty"
               and "does not start like" in problems.get("d.dwg", ""), out)
+
+        # 5. wire protocol 1 (auth token)
+        token_file = os.path.join(appdata, "T3LabCAD", "auth_token")
+        with open(token_file, encoding="utf-8") as f:
+            token = f.read().strip()
+        h = wire(PORT, "health")["result"]
+        check("health without token: short record, protocol 1, authorized false, no capabilities",
+              h["app"] == "T3LabCAD" and h["protocol"] == 1 and h["auth_required"] and h["authorized"] is False
+              and "capabilities" not in h and "active_document" not in h, h)
+        r = wire(PORT, "tools/list")
+        check("tools/list without token refused (-32001 unauthorized)", r.get("error", {}).get("code") == -32001
+              and r["error"].get("error_code") == "unauthorized", r)
+        r = wire(PORT, "tools/call", {"name": "get_status", "arguments": {}}, auth="0" * 64)
+        check("wrong token refused", (r.get("error") or {}).get("error_code") == "unauthorized", r)
+        h = wire(PORT, "health", auth=token)["result"]
+        check("health with token: authorized, capabilities dry_run", h["authorized"] is True and h["capabilities"] == ["dry_run"]
+              and h["preview"]["tools"] == ["set_text"], h)
+        c = Client(env)
+        r = c.request("initialize", {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "smoke", "version": "0"}})
+        info = r["result"]["capabilities"].get("experimental", {}).get("t3lab/reviewBeforeApply", {})
+        check("initialize advertises review before apply", info.get("preview_argument") == "dry_run"
+              and info.get("apply_argument") == "preview_token" and info.get("health_capability") == "dry_run", r["result"]["capabilities"])
+        r = c.request("tools/call", {"name": "get_status", "arguments": {}})["result"]
+        check("bridge sends the token (call accepted)", not r.get("isError") and jb(r)["tool"] == "get_status", r)
+        with open(token_file, "w", encoding="utf-8") as f:
+            f.write("f" * 64)
+        r = c.request("tools/call", {"name": "get_status", "arguments": {}})["result"]
+        check("token file wrong -> unauthorized, nothing ran", r.get("isError") and jb(r)["error_code"] == "unauthorized"
+              and jb(r)["nothing_ran"], r)
+        with open(token_file, "w", encoding="utf-8") as f:
+            f.write(token)
+        r = c.request("tools/call", {"name": "get_status", "arguments": {}})["result"]
+        check("token file read again for every request", not r.get("isError"), r)
+
+        # 6. review before apply
+        spec = importlib.util.spec_from_file_location("mock_autocad", MOCK)
+        mock_mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mock_mod)
+        vector = mock_mod.args_hash({"element_ids": [1001, 1002], "values": {"Comments": "Checked", "Mark": "A"}, "dry_run": True})
+        check("argument hash = C# ArgsHash (shared test vector, tests/preview_test)",
+              vector == "8d010fd71c02f51297eaaae603596d356888053d4392326e37ed852c862a16d6", vector)
+        check("hash ignores key case / order, the switches and the pin",
+              mock_mod.args_hash({"Text": "x", "handle": "1A", "preview_token": "pv1:x", "autocad_document": "A.dwg", "n": None})
+              == mock_mod.args_hash({"handle": "1A", "text": "x"}))
+
+        def texts():
+            return jb(c.request("tools/call", {"name": "get_texts", "arguments": {}})["result"])["texts"]
+
+        args = {"handle": "1A", "text": "new"}
+        p = jb(c.request("tools/call", {"name": "set_text", "arguments": dict(args, dry_run=True)})["result"])
+        check("dry run: change rows with text id, token, fidelity, nothing changed",
+              p["dry_run"] and p["can_apply"] and p["preview_token"].startswith("pv1:") and len(p["preview_token"]) == 68
+              and p["changes"][0]["id"] == "1A" and p["changes"][0]["before"] == "old" and p["changes"][0]["after"] == "new"
+              and p["preview_fidelity"] == "executed" and texts()["1A"] == "old", p)
+        r = c.request("tools/call", {"name": "set_text", "arguments": dict(args, preview_token=p["preview_token"])})["result"]
+        a = jb(r)
+        check("apply with the token: applied once, verified", not r.get("isError") and a["applied_preview"]
+              and a["verify"]["outcome"] == "verified" and texts()["1A"] == "new", a)
+        r = c.request("tools/call", {"name": "set_text", "arguments": dict(args, preview_token=p["preview_token"])})["result"]
+        check("token is single use (stale_preview already_used)", r.get("isError") and jb(r)["error_code"] == "stale_preview"
+              and jb(r)["reason"] == "already_used" and jb(r)["nothing_ran"], r)
+        p = jb(c.request("tools/call", {"name": "set_text", "arguments": {"handle": "1A", "text": "b", "dry_run": True}})["result"])
+        c.request("tools/call", {"name": "user_edit", "arguments": {}})
+        r = c.request("tools/call", {"name": "set_text", "arguments": {"handle": "1A", "text": "b", "preview_token": p["preview_token"]}})["result"]
+        check("drawing changed since the preview -> stale_preview model_changed, nothing changed",
+              r.get("isError") and jb(r)["reason"] == "model_changed" and texts()["1A"] == "new", r)
+        p = jb(c.request("tools/call", {"name": "set_text", "arguments": {"handle": "1A", "text": "b", "dry_run": True}})["result"])
+        r = c.request("tools/call", {"name": "set_text", "arguments": {"handle": "1A", "text": "c", "preview_token": p["preview_token"]}})["result"]
+        check("other arguments -> stale_preview arguments_changed", r.get("isError") and jb(r)["reason"] == "arguments_changed"
+              and texts()["1A"] == "new", r)
+        r = c.request("tools/call", {"name": "update_entities", "arguments": {"dry_run": True}})["result"]
+        check("dry_run on a write tool without preview -> dry_run_unsupported", r.get("isError")
+              and jb(r)["error_code"] == "dry_run_unsupported" and jb(r)["nothing_ran"], r)
+        c.close()
+
+        # the bridge guard: an add-in 1.0.0 (no token, no capability) next to the new one
+        old_port = PORT + 1
+        old = subprocess.Popen([sys.executable, "-I", MOCK, str(old_port)], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                               env=dict(env, T3LABCAD_MOCK_OLD="1"))
+        old.stdout.readline()
+        c = Client(env)
+        c.request("initialize", {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "smoke", "version": "0"}})
+        r = c.request("tools/call", {"name": "set_text", "arguments": {"handle": "1A", "text": "x", "dry_run": True, "autocad_port": old_port}})["result"]
+        check("bridge guard: dry_run to an add-in without the capability -> dry_run_unsupported",
+              r.get("isError") and jb(r)["error_code"] == "dry_run_unsupported" and jb(r)["nothing_ran"], r)
+        r = c.request("tools/call", {"name": "set_text", "arguments": {"handle": "1A", "text": "x", "preview_token": "pv1:" + "0" * 64,
+                                                                       "autocad_port": old_port}})["result"]
+        check("bridge guard: preview_token to it -> dry_run_unsupported", r.get("isError") and jb(r)["error_code"] == "dry_run_unsupported", r)
+        r = c.request("tools/call", {"name": "get_texts", "arguments": {"autocad_port": old_port}})["result"]
+        check("bridge guard: the old add-in wrote nothing", jb(r)["texts"]["1A"] == "old", r)
+        r = c.request("tools/call", {"name": "set_values", "arguments": {"element_ids": [1], "dry_run": True, "autocad_port": old_port}})["result"]
+        check("bridge guard: a tool's own report-only dry_run still reaches the old add-in", not r.get("isError")
+              and jb(r)["echo"].get("dry_run") is True, r)
+        r = c.request("tools/call", {"name": "set_text", "arguments": {"handle": "1B", "text": "y", "dry_run": True, "autocad_port": PORT}})["result"]
+        check("bridge guard: the new add-in still gets dry_run", not r.get("isError") and jb(r)["dry_run"] is True, r)
+        c.close()
     finally:
         mock.terminate()
+        if old:
+            old.terminate()
 
     print("\n{} failure(s)".format(check.failed))
     sys.exit(1 if check.failed else 0)

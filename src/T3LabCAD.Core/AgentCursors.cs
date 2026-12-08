@@ -678,7 +678,7 @@ namespace T3LabCAD.Core
             if (def.Name == "transform_entities")
                 return args.Bool("copy", false) || (args.Str("operation") ?? "").StartsWith("array", StringComparison.OrdinalIgnoreCase)
                     ? ActionKind.Create : ActionKind.Modify;
-            if (def.Name == "replace_text" && args.Bool("dry_run", false)) return ActionKind.Read;
+            if (Preview.IsDryRun(def, args)) return ActionKind.Read;   // review before apply: aborted, changes nothing
             if (def.Name == "entity_data" || def.Name == "drawing_properties")
             {
                 string act = (args.Str("action") ?? "").ToLowerInvariant();

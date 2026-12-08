@@ -38,7 +38,7 @@ namespace T3LabCAD.Core
                 "Angles in degrees CCW; height defaults to TEXTSIZE.",
                 ObjR("items", Space,
                     P("items", Arr("Entities to create", "{'type':'object','properties':{'type':{'type':'string','enum':['line','polyline','rectangle','circle','arc','ellipse','point','text','mtext','attdef','insert','dim_aligned','dim_linear','hatch','spline','table','mleader','dim_radius','dim_diameter','dim_angular','dim_arc','dim_ordinate','dim_chain']}},'required':['type']}"))),
-                AddEntities);
+                AddEntities, preview: true);
 
             Registry.Add("update_entities", "Modify entities", ToolKind.Write,
                 "Change properties of entities. Either handles + set (same change for all) or items [{handle, ...props}]. " +
@@ -49,11 +49,11 @@ namespace T3LabCAD.Core
                 Obj(Handles,
                     P("set", ObjAny("Properties to apply to every handle")),
                     P("items", Arr("Per-entity changes", "{'type':'object','properties':{'handle':{'type':'string'}},'required':['handle']}"))),
-                UpdateEntities);
+                UpdateEntities, preview: true);
 
             Registry.Add("delete_entities", "Delete entities", ToolKind.Write,
                 "Erase entities by handle (one undo step).",
-                ObjR("handles", Handles), DeleteEntities, destructive: true);
+                ObjR("handles", Handles), DeleteEntities, destructive: true, preview: true);
 
             Registry.Add("transform_entities", "Move / copy / rotate / scale / mirror / array / align", ToolKind.Write,
                 "Transform entities by handle. operation: move {displacement [dx, dy] or from + to}; rotate {base_point, angle}; " +
@@ -82,7 +82,7 @@ namespace T3LabCAD.Core
                     P("angle", Num("rotate: degrees CCW; array_rect: direction of the rows; array_polar: fill angle (default 360)")),
                     P("factor", Num("scale: factor")),
                     P("mirror_line", Pts("mirror: two points"))),
-                Transform);
+                Transform, preview: true);
 
             Registry.Add("create_block", "Make block", ToolKind.Write,
                 "Create a block definition from existing entities (all from the same space). mode: convert (default) replaces them with a block reference, " +
@@ -91,7 +91,7 @@ namespace T3LabCAD.Core
                     P("base_point", Pt("Insertion base point")),
                     P("mode", Enum("convert, keep or delete", "convert", "keep", "delete")),
                     P("description", Str("Block description"))),
-                CreateBlock);
+                CreateBlock, preview: true);
 
             Registry.Add("explode_entities", "Explode", ToolKind.Write,
                 "Explode entities into their parts in the same space: block inserts, polylines, dimensions, multiline text, hatches, " +
@@ -100,7 +100,7 @@ namespace T3LabCAD.Core
                 ObjR("handles", Handles,
                     P("attributes_as_text", Bool("Block inserts: turn attribute values into text (default true)")),
                     P("keep_original", Bool("Keep the original entities (default false)"))),
-                Explode);
+                Explode, preview: true);
         }
 
         // ---------------------------------------------------------------- add_entities

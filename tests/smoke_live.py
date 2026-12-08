@@ -92,6 +92,7 @@ def main():
     annotation_checks(c)
     viewport_checks(c)
     edit_checks(c)
+    preview_checks(c)
     tmp = os.path.join(tempfile.gettempdir(), "t3labcad_live_{}".format(os.getpid()))
     if not file_checks(c, tmp):
         print("scratch drawing is not active after the file checks; stopping")
@@ -522,6 +523,62 @@ def near(a, b, tol=0.01):
 def lengths(c, handles):
     r, d = c.call("query_entities", handles=[h for h in handles if h], detail="full")
     return sorted(e.get("length") for e in d["entities"]) if ok(r) else []
+
+
+def count_model(c):
+    return c.call("query_entities", space="model", detail="count")[1]["total_matched"]
+
+
+def preview_checks(c):
+    """Review before apply (docs/review-before-apply.md) in AutoCAD: dry run aborts and leaves no undo step, apply by token once."""
+    r, d = c.call("add_entities", items=[{"type": "line", "start": [0, -20000], "end": [1000, -20000], "color": 1}])
+    line = d["created"][0]["handle"] if ok(r) else None
+    args = {"items": [{"handle": line, "color": 3, "end": [2000, -20000]}]}
+    r, p = c.call("update_entities", dry_run=True, **args)
+    rows = {(x["id"], x["field"]): x for x in p.get("changes", [])} if isinstance(p, dict) else {}
+    check("dry run: change rows by handle, token, executed", ok(r) and p["dry_run"] and p["can_apply"] and p["preview_token"].startswith("pv1:")
+          and rows.get((line, "Color"), {}).get("after") == 3 and rows.get((line, "Color"), {}).get("before") == 1
+          and (line, "End") in rows and p["preview_fidelity"] == "executed", p)
+    r, d = c.call("query_entities", handles=[line], detail="full")
+    check("dry run changed nothing", ok(r) and d["entities"][0].get("color") == 1, d)
+
+    before = count_model(c)
+    c.call("add_entities", items=[{"type": "point", "position": [0, -20100]}])
+    r, d = c.call("add_entities", items=[{"type": "point", "position": [10, -20100]}], dry_run=True)
+    check("dry run of add_entities: one created row, nothing added", ok(r) and d["effects"]["created"] == 1 and count_model(c) == before + 1, d)
+    c.call("run_command", command="_.U")
+    check("a dry run leaves no undo step (U undoes the add before it)", count_model(c) == before, count_model(c))
+
+    r, a = c.call("update_entities", preview_token=p["preview_token"], **args)
+    check("apply with the token: applied, verified, undo name", ok(r) and a["applied_preview"] and a["verify"]["outcome"] == "verified"
+          and a["undo_name"].startswith("T3Lab: "), a)
+    r, d = c.call("query_entities", handles=[line], detail="full")
+    check("apply changed the line", ok(r) and d["entities"][0].get("color") == 3, d)
+    r, d = c.call("update_entities", preview_token=p["preview_token"], **args)
+    check("token is single use", r.get("isError") and d["error_code"] == "stale_preview" and d["reason"] == "already_used", d)
+
+    r, p = c.call("delete_entities", handles=[line], dry_run=True)
+    check("dry run of delete: exists true -> false", ok(r) and any(x["field"] == "exists" and x["after"] is False for x in p["changes"]), p)
+    c.call("update_entities", items=[{"handle": line, "color": 5}])   # someone changes the drawing meanwhile
+    r, d = c.call("delete_entities", handles=[line], preview_token=p["preview_token"])
+    check("drawing changed since the preview -> stale_preview, nothing ran", r.get("isError") and d["error_code"] == "stale_preview"
+          and d["reason"] == "model_changed" and d["nothing_ran"], d)
+    r, p = c.call("delete_entities", handles=[line], dry_run=True)
+    c.call("run_command", command="_.U")   # undo the color change: also a change since the preview
+    r, d = c.call("delete_entities", handles=[line], preview_token=p["preview_token"])
+    check("undo since the preview -> stale_preview", r.get("isError") and d["error_code"] == "stale_preview", d)
+
+    before = count_model(c)
+    r, p = c.call("add_entities", items=[{"type": "circle", "center": [0, -21000], "radius": 50}], dry_run=True)
+    r, a = c.call("add_entities", items=[{"type": "circle", "center": [0, -21000], "radius": 50}], preview_token=p["preview_token"])
+    check("apply of add_entities: created with a real handle", ok(r) and a["effects"]["created"] == 1 and count_model(c) == before + 1, a)
+    c.call("run_command", command="_.U")
+    check("one apply = one undo step", count_model(c) == before, count_model(c))
+
+    r, d = c.call("run_command", command="_.LINE", dry_run=True)
+    check("dry_run on run_command -> dry_run_unsupported, nothing ran", r.get("isError") and d["error_code"] == "dry_run_unsupported", d)
+    r, d = c.call("replace_text", find="no-such-text-xyz", replace="a", dry_run=True)
+    check("replace_text dry run keeps its words", ok(r) and "would_change_entities" in d and d["dry_run"] is True, d)
 
 
 def edit_checks(c):

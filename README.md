@@ -126,6 +126,10 @@ buttons, order, icons (T3 Space Line of t3lab-revit-api, light / dark with `COLO
 | `src/T3LabCAD.Core` | TCP server (localhost only); runs tools on AutoCAD's main thread, every change = one Undo step. |
 | `bridge/t3lab_cad_bridge.py` | MCP stdio server (Python standard library only). Connects even while AutoCAD is closed, caches the tool list, handles several AutoCADs. |
 
+## Review before apply (`dry_run` → `preview_token`)
+
+14 write tools (`add_entities`, `update_entities`, `delete_entities`, `transform_entities`, `explode_entities`, `create_block`, `edit_geometry`, `replace_text`, `sync_block_attributes`, `set_layer`, `delete_layer`, `set_group`, `entity_data`, `purge`) take `dry_run=true`: the add-in runs the call for real in its own transaction, reads the entities it created, changed or erased, then **aborts** the transaction, so the drawing does not change. The answer has `changes` (each row: `id` = handle, `field`, `before`, `after`), `warnings`, `errors`, `can_apply` and a `preview_token`. Call the same tool again with the same arguments plus `preview_token` to apply exactly that change: once, within 15 minutes, as one Undo step, with `verify` (each row read again). If the drawing or the arguments changed since the preview, the call is refused with `stale_preview` (nothing ran). Other write tools given `dry_run` / `preview_token` answer `dry_run_unsupported`. The bridge sends these two arguments only to an add-in whose `health` lists `"dry_run"` in `capabilities`. Details: [docs/review-before-apply.md](docs/review-before-apply.md).
+
 ## MCP Settings
 
 A small window, the same file in all five T3Lab MCPs (`bridge/t3lab_mcp_settings.py`): a short version of MCP Control in T3Lab Lite. Open it from the **Settings** button (Add-ins › T3Lab MCP), the command `T3MCPSETTINGS`, the **Settings** button of the T3Lab Agent Bar, or `python -I "%APPDATA%\T3LabCAD\bridge.py" settings`.
@@ -238,7 +242,7 @@ The multi-agent cursor idea comes from [swarm-cursors](https://github.com/thanht
 | "Attach the architectural background as an xref" | `attach_xref relative_path=true` |
 | "Total hatch area on layer A-SAN, in m²" | `quantity_takeoff layers=["A-SAN"] types=["HATCH"] area_factor=0.000001` |
 | "Export the door list and attributes to Excel" | `extract_block_data block_names=["DOOR*"] csv_path=...` |
-| "Change every 'P.KHÁCH' to 'PHÒNG KHÁCH'" | `replace_text dry_run=true` (preview) → `replace_text` |
+| "Change every 'P.KHÁCH' to 'PHÒNG KHÁCH'" | `replace_text dry_run=true` (preview, returns a `preview_token`) → `replace_text preview_token=…` |
 | "Offset this outline 200 outwards" | `edit_geometry operation=offset distance=200 side_point=...` |
 | "Take the new title block from the template, update every sheet" | `import_from_drawing kind=block replace=true` → `sync_block_attributes` |
 | "Lock the viewport, freeze the interior layers in it" | `set_viewport locked=true freeze_layers=["I-*"]` |
@@ -348,7 +352,7 @@ entry runs this bridge. This holds because of:
 
 ## Safety
 
-- The add-in listens on `127.0.0.1` only.
+- The add-in listens on `127.0.0.1` only and, from this version, needs a token (wire protocol 1): at start the add-in writes a random token to `%APPDATA%\T3LabCAD\auth_token`, and every request must carry `"auth"`. Without it `health` gives only a short answer (`authorized: false`) and every other method is refused (`-32001`, `unauthorized`). The bridge and T3Lab Harness read this file themselves.
 - Every change is one Undo step in AutoCAD.
 - **Pause** refuses every tool that changes the model or writes files; read tools still run. Only you resume.
 - The tier decides what an AI app may do (MCP Settings); `run_command` needs `experimental`.
@@ -362,7 +366,7 @@ entry runs this bridge. This holds because of:
 - `export_entities` does not overwrite an existing file unless `overwrite=true`, and never writes into an open drawing.
 - `space: "block:NAME"` does not edit xrefs, layouts or anonymous blocks (dynamic blocks / dims); editing a block changes every insert of it.
 - Arrays: at most 5 000 copies per call.
-- `replace_text` skips entities on locked layers (counted); formatted MTEXT that splits the searched text is reported, not changed. `dry_run=true` previews.
+- `replace_text` skips entities on locked layers (counted); formatted MTEXT that splits the searched text is reported, not changed. `dry_run=true` previews (then `preview_token` applies exactly that preview).
 - `sync_block_attributes` keeps attribute values; position / text style follow the block definition unless `keep_positions=true`. Attributes no longer in the definition are removed (`remove_extra=false` keeps them).
 - `import_from_drawing replace=true` redefines existing blocks / layers / styles (marked destructive); every insert of a block changes with it.
 - `quantity_takeoff` / `extract_block_data` overwrite an old CSV (an error if Excel has it open).
@@ -401,6 +405,8 @@ Tool sources (`src/T3LabCAD.Core/Tools/`):
 Agent Cursors (`src/T3LabCAD.Core/`): `AgentCursors.cs` (steps, AI app names, `t3lab_narrate`, settings), `ActivityPalette.cs`
 (the palette), `CursorOverlay.cs` (cursors and frames on the drawing with TransientManager); hooked in `Rpc.CallTool`.
 The queue (`src/T3LabCAD.Core/Conductor.cs`): one AutoCAD slot for every AI app, no AutoCAD API, its own test without AutoCAD.
+Review before apply: `Preview.cs` (dry run / apply / verify, the part that uses the AutoCAD API), `PreviewTokens.cs` (argument hash, change counter, tokens; the same code as T3Lab Revit MCP) and `Auth.cs` (the wire protocol 1 token). The part without the AutoCAD API is tested with `dotnet run --project tests/preview_test`. A new tool that should have a preview: `preview: true` in `Registry.Add` (only a `Write` tool that runs in one transaction, the default `tx`).
+
 Shared helpers: `Acad.cs` (space, layer, colour…), `Describe.cs` (entity → JSON), `Metrics.cs` (length / area), `Csv.cs` (UTF-8 CSV for Excel).
 
 Adding a tool: a method in one of the files above and `Registry.Add(...)` in `Register()` (schema with the `Sch` helper); a new
@@ -411,6 +417,7 @@ file adds `XxxTools.Register()` to `Registry.Build()`. Pick a `ToolKind`:
 - `App`: opens / closes / switches drawings in AutoCAD's application context (`ExecuteInApplicationContext`). Code in the document context that switches the active drawing hangs until the old drawing is active again.
 - `background: true`: runs on the socket thread and calls `Entry.Main.Run` when it needs AutoCAD (`run_command`, `list_drawing_files`).
 - `writesFiles: true`: a `Read` tool that may write files (CSV): not declared read-only to AI apps.
+- `preview: true`: a `Write` tool with `dry_run` / `preview_token` (review before apply); only when every change is inside the call's transaction (no commands sent, no files written, no system variables changed).
 
 `bridge/tools_snapshot.json` is the tool list sent while AutoCAD is closed. After adding or changing a tool, build it again
 from the source (no AutoCAD needed; CI checks it with `--check`). The script reads the `Registry.Add` calls, so a tool
@@ -432,6 +439,7 @@ python -I tests/test_settings.py
 python -I scripts/gen_tools_snapshot.py --check
 python -I scripts/check_tool_scopes.py
 dotnet run --project tests/conductor_test
+dotnet run --project tests/preview_test
 python -I tests/smoke_live.py          # needs a running AutoCAD (Windows)
 ```
 
