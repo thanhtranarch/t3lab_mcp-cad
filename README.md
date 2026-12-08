@@ -1,98 +1,204 @@
-# T3Lab CAD MCP — add-in AutoCAD cho Claude
+# T3Lab CAD MCP
 
-Add-in AutoCAD (giống T3Lab Revit MCP) cho phép Claude Desktop / Claude Code làm việc với **bản vẽ đang mở trong AutoCAD**:
+An AutoCAD add-in (like T3Lab Revit MCP) that lets **Claude Desktop, Claude Code, Codex (ChatGPT), Cursor, VS Code Copilot,
+Gemini CLI, Antigravity and Windsurf** work with **the drawing open in AutoCAD** over MCP. **Agent Cursors** show what each
+AI app is doing, and **Pause** stops every change. One bundle for AutoCAD and Civil 3D 2022 → 2027 (and products based on AutoCAD):
 
-- **Đọc:** truy vấn đối tượng (kèm length / area), text, attribute, layer, block, layout, style, xref; chụp màn hình để Claude xem.
-- **Đo / bóc khối lượng:** khoảng cách, góc, diện tích, giao điểm; tổng số lượng / chiều dài / diện tích theo layer, loại, block; xuất dữ liệu block ra CSV cho Excel.
-- **Vẽ / sửa:** vẽ 23 loại đối tượng (cả table, multileader, attribute definition, 8 kiểu dim, text có field), sửa thuộc tính (cả dynamic block, đỉnh polyline, ô table), move / copy / rotate / scale / mirror / align / array, offset / join / boundary / extend / trim / break / fillet / chamfer, sửa thẳng trong định nghĩa block (`space: "block:TÊN"`), tìm và thay text, tạo block, đồng bộ attribute, explode.
-- **Quản lý:** tạo / đổi tên / xoá layer, block, layout, viewport, text style, dim style, linetype, view, group, page setup, layer state, UCS, xref; purge; lấy block / layer / style từ file khác.
-- **Tham chiếu / Scan-to-BIM:** attach ảnh, PDF, DWF, DGN làm underlay; attach point cloud ReCap (.rcp / .rcs); Civil 3D: đọc alignment, profile, surface, pipe network, COGO point, cao độ trên surface, lý trình / offset; tạo COGO point và thêm điểm vào TIN surface.
-- **File:** mở, tạo, lưu (kể cả bản cũ 2018…2000), lưu bản sao, đổi tên, xoá file bản vẽ; duyệt thư mục.
-- **Xuất:** PDF / DWFx / DWF theo layout (`export_pdf`), publish nhiều bản vẽ vào 1 PDF (`publish_pdf`), page setup, DXF, WBLOCK ra .dwg mới (`export_entities`).
-- **Lệnh:** chạy lệnh AutoCAD dạng dòng lệnh khi chưa có tool riêng.
-
-Tổng cộng **68 tool**: 66 tool chạy trong AutoCAD + 2 tool của bridge. Mỗi thay đổi là 1 bước Undo. Bảng **Agent Cursors** cho xem AI đang làm gì (xem bên dưới).
-
-```
-Claude ──stdio MCP──> bridge.py (%APPDATA%\T3LabCAD) ──TCP 127.0.0.1:48900-48908──> T3LabCAD add-in trong AutoCAD
-```
-
-| Phần | Vai trò |
-|---|---|
-| `src/T3LabCAD.Loader` | DLL AutoCAD load (bundle autoloader). Lệnh `T3MCP` (Start / Stop) `/ T3MCPSTART / T3MCPSTOP / T3MCPSTATUS / T3MCPSETTINGS / T3MCPRELOAD / T3CURSORS / T3MCPCONNECT`, panel **T3Lab MCP** trong tab ribbon **Add-ins** có sẵn của AutoCAD (không tạo tab riêng). Nạp Core từ bytes nên Core thay được khi AutoCAD đang chạy. |
-| `src/T3LabCAD.Core` | Server TCP (chỉ localhost), chạy tool trên main thread của AutoCAD, mỗi thay đổi = 1 bước Undo. |
-| `bridge/t3lab_cad_bridge.py` | MCP server stdio (chỉ dùng thư viện chuẩn Python). Kết nối được cả khi AutoCAD đóng, tự cache danh sách tool, hỗ trợ nhiều AutoCAD cùng lúc. |
-
-Hỗ trợ **AutoCAD và Civil 3D 2022 → 2027** (và các sản phẩm dựa trên AutoCAD), một bundle cho mọi bản:
-
-| Series | AutoCAD / Civil 3D | .NET | Thư mục trong bundle |
+| Series | AutoCAD / Civil 3D | .NET | Bundle folder |
 |---|---|---|---|
-| R24 | 2022–2024 (2021 vẫn nạp) | .NET Framework 4.8 | `Contents/R24` |
+| R24 | 2022–2024 (2021 also loads) | .NET Framework 4.8 | `Contents/R24` |
 | R25 | 2025–2026 | .NET 8 | `Contents/R25` |
 | R26 | 2027 | .NET 10 | `Contents/R26` |
 
-API AutoCAD lấy từ gói NuGet `AutoCAD.NET` của Autodesk, nên build được mọi series mà không cần cài AutoCAD.
+The AutoCAD API comes from Autodesk's NuGet package `AutoCAD.NET`, so every series builds without AutoCAD installed.
 
-## Cài đặt
+```
+AI app ──stdio MCP──> bridge.py (%APPDATA%\T3LabCAD) ──TCP 127.0.0.1:48900-48908──> T3LabCAD add-in in AutoCAD
+```
 
-**Cách dễ nhất:** trong Revit, T3Lab › MCP Control › Connect › chọn AutoCAD (hoặc Civil 3D) › **Connect**. MCP Control tải `T3LabCAD.zip` từ bản phát hành mới nhất trên GitHub, cài bundle + bridge, rồi kết nối AI app. Khởi động lại AutoCAD sau lần cài đầu.
+| | |
+|---|---|
+| Supported | AutoCAD and Civil 3D 2022–2027 |
+| MCP server | `t3lab-cad-mcp` |
+| Ports | 48900–48908 |
+| Data folder | `%APPDATA%\T3LabCAD` |
+| Environment variables | `T3LABCAD_*` |
+| Units | drawing units; entities by handle |
+| Tools | 70 (68 in AutoCAD, 2 in the bridge) |
 
-**Từ mã nguồn** — cần .NET SDK 10 (build cả 3 series), Python 3:
+Part of the T3Lab MCP family. All five share one bridge design, MCP Settings, the T3Lab Agent Bar and version 1.0.0:
 
-```bash
+| App | Repository | How it reaches the app |
+|---|---|---|
+| Revit 2022–2027 | [t3lab_mcp-revit](https://github.com/thanhtranarch/t3lab_mcp-revit) | add-in |
+| AutoCAD and Civil 3D 2022–2027 | **this repository** | add-in |
+| SketchUp 2021–2026 | [t3lab_mcp-sketchup](https://github.com/thanhtranarch/t3lab_mcp-sketchup) | Ruby extension |
+| Archicad 25+ | [t3lab_mcp-archicad](https://github.com/thanhtranarch/t3lab_mcp-archicad) | Archicad's JSON API + Tapir |
+| Tekla Structures 2023–2026 | [t3lab_mcp-tekla](https://github.com/thanhtranarch/t3lab_mcp-tekla) | agent process (Tekla Open API) |
+
+## What AI apps can do
+
+- **Read:** query entities (with length / area), text, attributes, layers, blocks, layouts, styles, xrefs; a screenshot for the AI app to look at.
+- **Measure / take off:** distance, angle, area, intersections; totals of count / length / area per layer, type or block; block data to CSV for Excel.
+- **Draw / edit:** 23 entity types (also tables, multileaders, attribute definitions, 8 dimension kinds, text with fields);
+  change properties (also dynamic blocks, polyline vertices, table cells); move / copy / rotate / scale / mirror / align / array;
+  offset / join / boundary / extend / trim / break / fillet / chamfer; edit inside a block definition (`space: "block:NAME"`);
+  find and replace text; create blocks, sync attributes, explode.
+- **Manage:** create / rename / delete layers, blocks, layouts, viewports, text styles, dimension styles, linetypes, views,
+  groups, page setups, layer states, UCS, xrefs; purge; copy blocks / layers / styles from another file; data stored in the drawing; DWGPROPS.
+- **References / Scan-to-BIM:** images, PDF, DWF, DGN as underlays; ReCap point clouds (.rcp / .rcs); Civil 3D: alignments,
+  profiles, surfaces, pipe networks, COGO points, surface elevation, station / offset; create COGO points and add points to a TIN surface.
+- **Files:** open, new, save (also as 2018…2000), save a copy, rename, delete drawings; browse folders; work in any open drawing, also one opened in the background.
+- **Export:** PDF / DWFx / DWF per layout (`export_pdf`), several drawings into one PDF (`publish_pdf`), page setups, DXF, WBLOCK to a new .dwg (`export_entities`).
+- **Commands:** `run_command` runs an AutoCAD command line when no tool covers the job.
+
+## Install
+
+**Easiest:** in Revit, **T3Lab › MCP Control › Connect** › choose AutoCAD (or Civil 3D) › **Connect**. MCP Control downloads
+`T3LabCAD.zip` from the latest GitHub release, installs the bundle and the bridge, and connects the AI apps. Restart AutoCAD
+after the first install.
+
+**From source** (needs the .NET 10 SDK, which builds all three series, and Python 3):
+
+```powershell
 powershell -ExecutionPolicy Bypass -File scripts/install.ps1
 ```
 
-Script sẽ:
-1. Build 2 project cho từng series R24, R25, R26 (`-Series R26` để chỉ build một series).
-2. Copy bundle vào `%APPDATA%\Autodesk\ApplicationPlugins\T3LabCAD.bundle` (vị trí trusted, AutoCAD tự load khi khởi động).
-3. Copy bridge vào `%APPDATA%\T3LabCAD\bridge.py`.
-4. Thêm server `t3lab-cad-mcp` vào `claude_desktop_config.json` (có backup) bằng `register_mcp.py` (copy vào `%APPDATA%\T3LabCAD`). Thêm `-ClaudeCode` để đăng ký cho Claude Code CLI. AI app khác: nút **Connect AI** trong AutoCAD.
+The script:
 
-Sau đó **khởi động lại Claude Desktop**. Trong AutoCAD gõ `T3MCPSTATUS` (hoặc nút **Status**) để kiểm tra — cùng các dòng với Status của T3Lab Revit MCP:
+1. Builds both projects for R24, R25 and R26 (`-Series R26` builds one series only).
+2. Copies the bundle to `%APPDATA%\Autodesk\ApplicationPlugins\T3LabCAD.bundle` (a trusted location AutoCAD loads at start).
+3. Copies the bridge to `%APPDATA%\T3LabCAD\bridge.py`.
+4. Adds `t3lab-cad-mcp` to `claude_desktop_config.json` (backed up first) with `register_mcp.py`. `-ClaudeCode` also registers
+   it with Claude Code. Other AI apps: **Connect AI** in AutoCAD.
+
+Then **restart Claude Desktop**. In AutoCAD type `T3MCPSTATUS` (or press **Status**) to check; the same lines as the Status of T3Lab Revit MCP:
 
 ```
 T3Lab CAD MCP v1.0.0: listening on 127.0.0.1:48900
-65 tools · 0 calls · last: none
+68 tools · 0 calls · last: none
 Queue: free
 Agent Cursors: off
 Log: %APPDATA%\T3LabCAD\logs\t3labcad.log
 ```
 
-Nếu AutoCAD đang mở lúc cài lần đầu: khởi động lại AutoCAD, hoặc `NETLOAD` file `T3LabCAD.Loader.dll` trong thư mục bundle.
+If AutoCAD was open during the first install: restart it, or `NETLOAD` `T3LabCAD.Loader.dll` from the bundle folder.
 
-## Tool
+## Connect AI apps
 
-| Nhóm | Tool |
+The installer adds the server `t3lab-cad-mcp` to every AI app it finds on this PC: Claude Desktop, Claude Code, Codex (ChatGPT), Cursor, VS Code (Copilot), Gemini CLI, Windsurf and Antigravity. It backs up each config file first and leaves other servers alone. Restart each AI app afterwards (Claude Desktop: tray icon › **Quit**, then open it again).
+
+To connect again, check or remove later:
+
+- **MCP Settings › Connect** (see [MCP Settings](#mcp-settings))
+- **Add-ins › T3Lab MCP › Connect AI** in AutoCAD, or the command `T3MCPCONNECT` (*Check* only checks)
+- `python -I "%APPDATA%\T3LabCAD\bridge.py" connect [--check] [--remove] [--clients=a,b]`
+
+Any other MCP client: add this entry to its MCP config (**MCP Settings › Connect › Copy** gives it with the real paths of this PC):
+
+```json
+{
+  "mcpServers": {
+    "t3lab-cad-mcp": {
+      "command": "C:\\path\\to\\python.exe",
+      "args": ["-I", "C:\\Users\\<you>\\AppData\\Roaming\\T3LabCAD\\bridge.py"]
+    }
+  }
+}
+```
+
+## In AutoCAD
+
+The add-in makes no tab of its own: its buttons sit in the **T3Lab MCP** panel of AutoCAD's own **Add-ins** tab. Same
+buttons, order, icons (T3 Space Line of t3lab-revit-api, light / dark with `COLORTHEME`) and words as
+[T3Lab Revit MCP](https://github.com/thanhtranarch/t3lab_mcp-revit) on Revit's Add-Ins tab.
+
+| Button | Command | What it does |
+|---|---|---|
+| **Start / Stop** | `T3MCP` | Starts or stops the MCP server. Stopped stays stopped at the next AutoCAD start (`%APPDATA%\T3LabCAD\autostart.off`) until you press Start (`T3MCPSTART` / `T3MCPSTOP` also work) |
+| **Agent Cursors** | `T3CURSORS` | Shows or hides the AI activity palette (starts the server if it is stopped) |
+| **Connect AI** | `T3MCPCONNECT` | Adds AutoCAD to every AI app on this PC, or *Check* only checks. Runs `register_mcp.py` (the same as Revit's) in a console window |
+| **Status** · **Settings** · **Reload** | `T3MCPSTATUS` · `T3MCPSETTINGS` · `T3MCPRELOAD` | Port, tools, calls, queue, Agent Cursors, log · [MCP Settings](#mcp-settings) · loads `T3LabCAD.Core.dll` again after an update |
+
+| Part | Role |
 |---|---|
-| Trạng thái | `get_status`, `get_sysvars`, `set_sysvar`, `t3lab_narrate` (mục tiêu + các bước cho bảng Agent Cursors), `agent_cursors` (status · on · pause) |
-| Bản vẽ | `open_document` (tên không có thư mục = cạnh bản vẽ đang mở), `new_document` (`save_as`), `activate_document`, `save_document` (dwg / xuất dxf, `copy=true` lưu bản sao, `version` 2018/2013/2010/2007/2004/2000), `close_document` |
-| File | `list_drawing_files` (duyệt thư mục, đánh dấu file đang mở), `rename_document` (đổi tên file, bản vẽ đang mở được đóng → đổi tên → mở lại), `delete_drawing_file` (vào Recycle Bin, trừ khi `permanent=true`) |
-| Layout | `list_layouts`, `activate_layout`, `create_layout` (mới hoặc copy từ layout khác), `add_viewport` (vùng model + tỉ lệ 1:100), `set_viewport` (tỉ lệ, tâm, khoá, on/off, freeze layer riêng trong viewport) |
-| Page setup / layer state | `set_page_setup` (tạo / sửa page setup: máy in, khổ giấy, ctb, vùng in, tỉ lệ; gán cho layout, `*` = mọi layout), `layer_state` (list, save, restore, delete, rename, export / import .las) |
-| Export / publish | `export_pdf` (plot layout của bản vẽ đang mở ra PDF / DWFx / DWF: 1 file nhiều trang hoặc mỗi layout 1 file; đổi khổ giấy, ctb, vùng in, tỉ lệ; `list_options` liệt kê máy in, khổ giấy, ctb), `publish_pdf` (gộp layout của nhiều bản vẽ, kể cả file đang đóng, vào 1 PDF theo page setup). DXF: `save_document path=*.dxf`; ảnh PNG: `screenshot`; WBLOCK: `export_entities` (entity hoặc block → .dwg mới, kèm layer / style, `version` bản cũ) |
-| Layer | `list_layers`, `set_layer` (tạo/sửa/đổi tên/on/freeze/lock/current), `delete_layer` (có `merge_into`) |
-| Style / linetype | `set_text_style` (font TrueType hoặc SHX, height, width factor, oblique), `set_dim_style` (tạo từ style gốc, đặt mọi biến DIM*, tự cập nhật dim), `load_linetype` (từ acadiso.lin, có wildcard) |
-| Đối tượng có tên | `list_named_objects`, `rename_object`, `delete_object`, `purge` — cho layer, block, layout, text_style, dim_style, linetype, view, ucs, group, mleader_style, table_style, page_setup (xref chỉ list); `import_from_drawing` (lấy block / layer / style / linetype từ .dwg / .dwt khác, `replace=true` định nghĩa lại) |
-| Group / view / xref | `set_group` (tạo, thêm/bớt entity), `save_view`, `restore_view`, `set_ucs` (get / world / set / save / restore; kèm geolocation), `attach_xref` (attach/overlay, đường dẫn tương đối), `manage_xref` (detach/reload/unload/bind/insert/repath) |
-| Underlay / point cloud | `attach_underlay` (ảnh png / jpg / tif..., trang PDF, sheet DWF / DWFx, model DGN), `attach_point_cloud` (ReCap .rcp / .rcs cho Scan-to-BIM) |
-| Civil 3D (chỉ khi chạy Civil 3D) | `civil_query` (summary, alignment, profile, surface, pipe_network, cogo_point; `elevation_at` cao độ surface tại điểm, `station_offset` lý trình / offset), `civil_points` (tạo COGO point, thêm điểm vào TIN surface, tạo surface nếu chưa có) |
-| Đọc | `query_entities` (lọc theo type, layer, block, text, màu, linetype, closed, vùng chọn, handle; `totals` cộng length / area; `detail=full` có length, area, ô table; phân trang), `get_texts` (TEXT/MTEXT/ATTRIB/MLEADER), `list_blocks`, `selection` |
-| Đo / bóc khối lượng | `measure` (distance, angle, area, length, bbox, closest, intersections), `quantity_takeoff` (số lượng / chiều dài / diện tích theo layer, loại, block; hệ số đổi đơn vị; CSV), `extract_block_data` (mỗi insert 1 dòng: vị trí, attribute, dynamic property; CSV) |
-| Vẽ / sửa | `add_entities` (line, polyline, rectangle, circle, arc, ellipse, point, text, mtext, attdef, insert + attribute, hatch, spline, table, mleader, dim_aligned, dim_linear, dim_radius, dim_diameter, dim_angular, dim_arc, dim_ordinate, dim_chain nối tiếp / baseline; text / mtext có `field`: tên file, ngày, diện tích / chiều dài đối tượng), `update_entities` (cả `dynamic_props`, `points` của polyline, `cells` của table, `draw_order`), `delete_entities`, `transform_entities` (move/copy/rotate/scale/mirror/align, array lưới `array_rect`, array tròn `array_polar`), `create_block`, `explode_entities` (attribute → text giữ giá trị) |
-| Sửa hàng loạt | `replace_text` (TEXT, MTEXT, attribute, dim, mleader, ô table; regex; `dry_run`), `edit_geometry` (offset, join, boundary, extend, trim, break, fillet, chamfer), `sync_block_attributes` (như ATTSYNC), `update_fields` (như UPDATEFIELD) |
-| Sửa trong block | `add_entities` / `query_entities` / `get_texts` với `space: "block:TÊN"`, rồi `update_entities` / `delete_entities` theo handle: sửa định nghĩa block không cần BEDIT (mọi insert đổi theo) |
-| Xem | `zoom`, `screenshot` (ảnh PNG cho Claude xem) |
-| Lệnh | `run_command` (gửi dòng lệnh AutoCAD, chờ xong, báo đối tượng mới tạo, tự Esc nếu lệnh còn treo), `cancel_command`, `reload_addin` |
+| `src/T3LabCAD.Loader` | The DLL AutoCAD loads (bundle autoloader): the commands and the ribbon panel. Loads Core from bytes, so Core can be replaced while AutoCAD runs. |
+| `src/T3LabCAD.Core` | TCP server (localhost only); runs tools on AutoCAD's main thread, every change = one Undo step. |
+| `bridge/t3lab_cad_bridge.py` | MCP stdio server (Python standard library only). Connects even while AutoCAD is closed, caches the tool list, handles several AutoCADs. |
+
+## MCP Settings
+
+A small window, the same file in all five T3Lab MCPs (`bridge/t3lab_mcp_settings.py`): a short version of MCP Control in T3Lab Lite. Open it from the **Settings** button (Add-ins › T3Lab MCP), the command `T3MCPSETTINGS`, the **Settings** button of the T3Lab Agent Bar, or `python -I "%APPDATA%\T3LabCAD\bridge.py" settings`.
+
+| Tab | What it does |
+|---|---|
+| **Connect** | *Connect all AI apps* · *Check* · *Remove* (runs `bridge.py connect`; the result shows in the window) · the `mcpServers` JSON with *Copy*, for other AI apps |
+| **Settings** | What AI apps may do: *Read only* / *Change* / *Everything* (= `--tier` read · trusted · experimental) · blocked tools (`--deny`) · longest wait for a turn (`--queue-wait`) · audit log · start the MCP server with AutoCAD (`autostart.off`) |
+
+Saved in `%APPDATA%\T3LabCAD\settings.json`. Every AI app that uses AutoCAD applies it from its next call: no restart. A `--tier` / `--deny` flag or a `T3LABCAD_*` variable in one AI app's config still wins for that app. No MCP tool can change these settings, only you: the window, or `bridge.py settings set tier=read deny=a,b queue_wait_s=60 audit=off`. The embeddable Python has no tkinter: there the window opens `settings.json` in Notepad instead.
+
+## Agent Cursors and the T3Lab Agent Bar
+
+The same as Agent Cursors of T3Lab Revit MCP (layout, words, colours, buttons): which AI app works in AutoCAD, what it
+plans and which step it is on. **Off** by default: the **Agent Cursors** button or `T3CURSORS`. When an AI app calls its
+first tool while the palette is off, the command line suggests `T3CURSORS`.
+
+- **The palette** (docks left / right, light / dark with `COLORTHEME`): per AI app (name from MCP `clientInfo`: Claude,
+  Claude Code, Cursor, ChatGPT…) a coloured cursor, name, state, calls · changes, goal, plan *Step 2/5* with a progress bar
+  and ✓ ▸ ○, a colour strip for the running action (read, create, edit, delete, file, view, command); then **RECENT** (the
+  last 30 steps, scrolling; "–" = did not run because AutoCAD was busy) and **FILES**. States: *In line · 1 ahead* ·
+  *Waiting for AutoCAD* (its turn, but AutoCAD shows a dialog) · *Working 12 s* · *Thinking ···* · *Idle · last step 3 min ago*.
+- **One agent per chat:** two Claude Code windows are "Claude Code" and "Claude Code 2", two colours, two cursors.
+- **Buttons** (same order as Revit): *Pause / Resume* (AI apps may only read and look; tools that change the drawing or
+  write files are refused with a message for the AI app, waiting calls too) · *Select* (selects and zooms to what AI apps
+  created or changed) · *Replay* (plays the steps again on the drawing) · *Clear*.
+- **Show on drawing** (on by default, as in Revit): each AI app's cursor glides to where it works; green frame = create,
+  blue = edit, red × = delete, grey = read (with entity and layer). Transient graphics only: not in the drawing, not in Undo, never plotted.
+  - The cursor tag says **what was just done**: "Claude · Line 3450", "Circle Ø1000", "Block Door-900", "Line ×4".
+  - **Draw-along:** for new lines, polylines, arcs and circles the cursor runs from start to end, with a coloured trail.
+  - Two AI apps pointing at one place stand side by side.
+- **Follow:** zooms to where the AI app just worked (as Follow in Revit).
+- An AI app may call `t3lab_narrate` (goal, tasks, step, done) to show its plan; without it, the palette still shows each tool.
+- Choices are saved in `%APPDATA%\T3LabCAD\agent_cursors.json`. X only closes the palette: `T3CURSORS` opens it again; typed
+  while it is open, it turns Agent Cursors off. A display error is only logged, never breaks a tool call.
+
+The multi-agent cursor idea comes from [swarm-cursors](https://github.com/thanhtranarch/swarm-cursors) (idea only, no code).
+
+**T3Lab Agent Bar** (`python -I "%APPDATA%\T3LabCAD\bridge.py" bar`) is one window for all five T3Lab MCPs on this PC: every step and every file of every AI app, scrollable, filtered by app, with **Settings** and Pause / Resume. It reads `%APPDATA%\T3Lab*\activity.jsonl` (tool names, file names and times; never argument values). Shared design: [`docs/agent-cursors-ui.md`](docs/agent-cursors-ui.md).
+
+## Tools
+
+| Group | Tools |
+|---|---|
+| State | `get_status`, `get_sysvars`, `set_sysvar`, `t3lab_narrate` (goal + steps for the Agent Cursors palette), `agent_cursors` (status · on · pause) |
+| Drawings | `open_document` (a name without a folder = next to the open drawing), `new_document` (`save_as`), `activate_document`, `save_document` (dwg / dxf export, `copy=true` saves a copy, `version` 2018/2013/2010/2007/2004/2000), `close_document` |
+| Files | `list_drawing_files` (browse a folder, marks open files), `rename_document` (an open drawing is closed → renamed → opened again), `delete_drawing_file` (to the Recycle Bin unless `permanent=true`) |
+| Layouts | `list_layouts`, `activate_layout`, `create_layout` (new or a copy), `add_viewport` (model area + scale 1:100), `set_viewport` (scale, center, lock, on/off, freeze layers in the viewport) |
+| Page setups / layer states | `set_page_setup` (plotter, paper, ctb, plot area, scale; assign to layouts, `*` = every layout), `layer_state` (list, save, restore, delete, rename, export / import .las) |
+| Export / publish | `export_pdf` (layouts of the open drawing to PDF / DWFx / DWF: one multi-sheet file or one per layout; paper, ctb, area, scale; `list_options` lists plotters, papers, ctb), `publish_pdf` (layouts of several drawings, also closed ones, into one PDF by page setup). DXF: `save_document path=*.dxf`; PNG: `screenshot`; WBLOCK: `export_entities` |
+| Layers | `list_layers`, `set_layer` (create / change / rename / on / freeze / lock / current), `delete_layer` (`merge_into`) |
+| Styles / linetypes | `set_text_style` (TrueType or SHX font, height, width factor, oblique), `set_dim_style` (from a base style, any DIM* variable, updates dimensions), `load_linetype` (from acadiso.lin, wildcards) |
+| Named objects | `list_named_objects`, `rename_object`, `delete_object`, `purge`: layers, blocks, layouts, text / dim styles, linetypes, views, UCS, groups, multileader / table styles, page setups (xrefs: list only); `import_from_drawing` (blocks / layers / styles / linetypes from another .dwg / .dwt, `replace=true` redefines) |
+| Groups / views / xrefs | `set_group`, `save_view`, `restore_view`, `set_ucs` (get / world / set / save / restore; geolocation), `attach_xref` (attach / overlay, relative path), `manage_xref` (detach / reload / unload / bind / insert / repath) |
+| Underlays / point clouds | `attach_underlay` (png / jpg / tif…, PDF page, DWF / DWFx sheet, DGN model), `attach_point_cloud` (ReCap .rcp / .rcs for Scan-to-BIM) |
+| Civil 3D (only in Civil 3D) | `civil_query` (summary, alignment, profile, surface, pipe_network, cogo_point; `elevation_at`, `station_offset`), `civil_points` (COGO points, points into a TIN surface, creates the surface if missing) |
+| Read | `query_entities` (filter by type, layer, block, text, colour, linetype, closed, window, handle; `totals` adds length / area; `detail=full`; pages), `get_texts` (TEXT / MTEXT / ATTRIB / MLEADER), `list_blocks`, `selection` |
+| Drawing data | `entity_data` (key / value data stored in the drawing), `drawing_properties` (as DWGPROPS) |
+| Measure / take off | `measure` (distance, angle, area, length, bbox, closest, intersections), `quantity_takeoff` (count / length / area per layer, type, block; unit factor; CSV), `extract_block_data` (one row per insert: position, attributes, dynamic properties; CSV) |
+| Draw / edit | `add_entities` (line, polyline, rectangle, circle, arc, ellipse, point, text, mtext, attdef, insert + attributes, hatch, spline, table, mleader, dim_aligned, dim_linear, dim_radius, dim_diameter, dim_angular, dim_arc, dim_ordinate, dim_chain; text / mtext with a `field`), `update_entities` (also `dynamic_props`, polyline `points`, table `cells`, `draw_order`), `delete_entities`, `transform_entities` (move / copy / rotate / scale / mirror / align, `array_rect`, `array_polar`), `create_block`, `explode_entities` |
+| Bulk edits | `replace_text` (TEXT, MTEXT, attributes, dims, mleaders, table cells; regex; `dry_run`), `edit_geometry` (offset, join, boundary, extend, trim, break, fillet, chamfer), `sync_block_attributes` (as ATTSYNC), `update_fields` (as UPDATEFIELD) |
+| Inside a block | `add_entities` / `query_entities` / `get_texts` with `space: "block:NAME"`, then `update_entities` / `delete_entities` by handle: edits the block definition without BEDIT (every insert follows) |
+| View | `zoom`, `screenshot` (PNG for the AI app to look at) |
+| Commands | `run_command` (sends an AutoCAD command line, waits for it, reports new entities, presses Esc if it hangs), `cancel_command`, `reload_addin` |
 | Bridge | `list_autocad_instances`, `switch_autocad_instance` |
 
-Tạo / đổi tên / xoá theo loại đối tượng:
+**Create / rename / delete by object kind**
 
-| Loại | Tạo | Đổi tên | Xoá |
+| Kind | Create | Rename | Delete |
 |---|---|---|---|
-| File bản vẽ | `new_document save_as`, `save_document` | `rename_document` | `delete_drawing_file` |
+| Drawing file | `new_document save_as`, `save_document` | `rename_document` | `delete_drawing_file` |
 | Layer | `set_layer`, `import_from_drawing` | `set_layer new_name` / `rename_object` | `delete_layer` / `delete_object` / `purge` |
-| Block | `create_block` (attribute: `add_entities type=attdef` trước), `add_entities insert block_file`, `import_from_drawing` | `rename_object` | `delete_object` (`erase_references`) / `purge` |
+| Block | `create_block` (attributes: `add_entities type=attdef` first), `add_entities insert block_file`, `import_from_drawing` | `rename_object` | `delete_object` (`erase_references`) / `purge` |
 | Layout | `create_layout` | `rename_object` | `delete_object` |
 | Text / dim style | `set_text_style`, `set_dim_style`, `import_from_drawing` | `new_name` / `rename_object` | `delete_object` / `purge` |
 | Linetype | `load_linetype`, `import_from_drawing` | `rename_object` | `delete_object` / `purge` |
@@ -101,277 +207,285 @@ Tạo / đổi tên / xoá theo loại đối tượng:
 | Page setup | `set_page_setup` | `rename_object` | `delete_object` |
 | Layer state | `layer_state save` / `import` | `layer_state rename` | `layer_state delete` |
 | Group | `set_group` | `rename_object` | `delete_object` (ungroup) |
-| Xref | `attach_xref` | — (không đổi tên xref: layer/style của nó giữ tên cũ) | `manage_xref detach` |
+| Xref | `attach_xref` | — (an xref is not renamed: its layers / styles keep their names) | `manage_xref detach` |
 | Entity | `add_entities` | — | `delete_entities` |
 
-Xuất file:
+**Export**
 
-| Định dạng | Tool |
+| Format | Tool |
 |---|---|
-| PDF / DWFx / DWF theo layout của bản vẽ đang mở | `export_pdf` (1 file nhiều trang, hoặc `separate_files=true`) |
-| 1 PDF gộp nhiều bản vẽ (kể cả file đang đóng) | `publish_pdf` |
+| PDF / DWFx / DWF per layout of the open drawing | `export_pdf` (one multi-sheet file, or `separate_files=true`) |
+| One PDF from several drawings (also closed ones) | `publish_pdf` |
 | DXF | `save_document path=...dxf version=2018` |
-| DWG bản cũ / bản sao | `save_document version=2013`, `copy=true` |
-| PNG khung nhìn hiện tại | `screenshot save_path=...png` |
-| DWG mới từ entity / block (WBLOCK) | `export_entities` |
+| Older DWG / a copy | `save_document version=2013`, `copy=true` |
+| PNG of the current view | `screenshot save_path=...png` |
+| New DWG from entities / a block (WBLOCK) | `export_entities` |
 | Layer state .las | `layer_state action=export` |
-| CSV cho Excel (UTF-8, giữ tiếng Việt) | `quantity_takeoff csv_path=...`, `extract_block_data csv_path=...` (`delimiter=";"` nếu Excel dùng dấu phẩy thập phân) |
+| CSV for Excel (UTF-8, keeps Vietnamese text) | `quantity_takeoff csv_path=...`, `extract_block_data csv_path=...` (`delimiter=";"` when Excel uses a decimal comma) |
 
-## Ví dụ yêu cầu cho Claude
+### Example requests
 
-| Bạn nói | Claude dùng |
+| You say | The AI app uses |
 |---|---|
-| "Mở file A-101.dwg trong thư mục dự án" | `list_drawing_files` → `open_document` |
-| "Xuất tất cả layout ra 1 file PDF khổ A3, in đen trắng" | `export_pdf layouts=["*"] paper=A3 plot_style=monochrome.ctb` |
-| "Gộp layout của 3 bản vẽ này vào 1 PDF" | `publish_pdf drawings=[...]` |
-| "Đổi tên layer A-WALL thành A-TUONG, xoá layer không dùng" | `rename_object kind=layer` → `purge kinds=["layer"]` |
-| "Tạo text style Arial 2.5 và dim style tỉ lệ 1:100" | `set_text_style` → `set_dim_style props={DIMSCALE: 100, ...}` |
-| "Tạo layout A1-01, đặt viewport nhìn vào phòng khách, tỉ lệ 1:50" | `create_layout` → `add_viewport scale=1:50 view_window=...` |
-| "Liệt kê các block cửa và số lượng" | `list_blocks name=DOOR*` hoặc `query_entities types=["INSERT"] block_names=["DOOR*"]` |
-| "Lưu bản sao 2013 gửi khách hàng" | `save_document copy=true version=2013 path=...` |
-| "Attach file nền kiến trúc làm xref" | `attach_xref relative_path=true` |
-| "Tính tổng diện tích hatch trên layer A-SAN, đổi ra m²" | `quantity_takeoff layers=["A-SAN"] types=["HATCH"] area_factor=0.000001` |
-| "Xuất danh sách cửa và thuộc tính ra Excel" | `extract_block_data block_names=["DOOR*"] csv_path=...` |
-| "Đổi mọi chữ 'P.KHÁCH' thành 'PHÒNG KHÁCH'" | `replace_text dry_run=true` (xem trước) → `replace_text` |
-| "Offset đường bao này 200 ra phía ngoài" | `edit_geometry operation=offset distance=200 side_point=...` |
-| "Lấy khung tên mới từ file mẫu, cập nhật mọi bản" | `import_from_drawing kind=block replace=true` → `sync_block_attributes` |
-| "Khoá viewport, freeze layer nội thất trong viewport đó" | `set_viewport locked=true freeze_layers=["I-*"]` |
-| "Đo khoảng cách giữa 2 trục, diện tích phòng này" | `measure mode=distance` / `measure mode=area handles=[...]` |
-| "Bo góc R500 cho 2 tường này, cắt phần thừa của đường này" | `edit_geometry operation=fillet radius=500` / `operation=trim` |
-| "Rải 5 × 8 cột, bước 6000" | `transform_entities operation=array_rect rows=5 columns=8 ...` |
-| "Ghi diện tích phòng tự cập nhật" | `add_entities type=text field={type: area, handle: ..., factor: 0.000001}` → `update_fields` |
-| "Sửa khung tên trong block TITLE, thêm logo" | `add_entities space="block:TITLE"` |
-| "Lưu trạng thái layer hiện tại, tắt layer nội thất" | `layer_state action=save` → `set_layer` |
-| "Tạo page setup A1 1:100 cho mọi layout" | `set_page_setup paper=A1 scale=1:100 apply_to=["*"]` |
-| "Chèn file scan .rcp, đặt UCS theo tường" | `attach_point_cloud` → `set_ucs action=set` |
-| "Cao độ surface EG tại các điểm này" (Civil 3D) | `civil_query elevation_at={surface: EG, points: [...]}` |
+| "Open A-101.dwg in the project folder" | `list_drawing_files` → `open_document` |
+| "Export every layout to one A3 PDF, black and white" | `export_pdf layouts=["*"] paper=A3 plot_style=monochrome.ctb` |
+| "Combine the layouts of these 3 drawings into one PDF" | `publish_pdf drawings=[...]` |
+| "Rename layer A-WALL to A-TUONG, delete unused layers" | `rename_object kind=layer` → `purge kinds=["layer"]` |
+| "Create an Arial 2.5 text style and a 1:100 dim style" | `set_text_style` → `set_dim_style props={DIMSCALE: 100, ...}` |
+| "Create layout A1-01 with a viewport on the living room at 1:50" | `create_layout` → `add_viewport scale=1:50 view_window=...` |
+| "List the door blocks and how many there are" | `list_blocks name=DOOR*` or `query_entities types=["INSERT"] block_names=["DOOR*"]` |
+| "Save a 2013 copy for the client" | `save_document copy=true version=2013 path=...` |
+| "Attach the architectural background as an xref" | `attach_xref relative_path=true` |
+| "Total hatch area on layer A-SAN, in m²" | `quantity_takeoff layers=["A-SAN"] types=["HATCH"] area_factor=0.000001` |
+| "Export the door list and attributes to Excel" | `extract_block_data block_names=["DOOR*"] csv_path=...` |
+| "Change every 'P.KHÁCH' to 'PHÒNG KHÁCH'" | `replace_text dry_run=true` (preview) → `replace_text` |
+| "Offset this outline 200 outwards" | `edit_geometry operation=offset distance=200 side_point=...` |
+| "Take the new title block from the template, update every sheet" | `import_from_drawing kind=block replace=true` → `sync_block_attributes` |
+| "Lock the viewport, freeze the interior layers in it" | `set_viewport locked=true freeze_layers=["I-*"]` |
+| "Distance between two grids, area of this room" | `measure mode=distance` / `measure mode=area handles=[...]` |
+| "Fillet these two walls R500, trim the end of this line" | `edit_geometry operation=fillet radius=500` / `operation=trim` |
+| "Lay out 5 × 8 columns, 6000 apart" | `transform_entities operation=array_rect rows=5 columns=8 ...` |
+| "Write the room area so it updates itself" | `add_entities type=text field={type: area, handle: ..., factor: 0.000001}` → `update_fields` |
+| "Edit the title block inside block TITLE, add a logo" | `add_entities space="block:TITLE"` |
+| "Save the current layer state, turn the interior layers off" | `layer_state action=save` → `set_layer` |
+| "An A1 1:100 page setup for every layout" | `set_page_setup paper=A1 scale=1:100 apply_to=["*"]` |
+| "Insert the .rcp scan, set the UCS along the wall" | `attach_point_cloud` → `set_ucs action=set` |
+| "Elevation of surface EG at these points" (Civil 3D) | `civil_query elevation_at={surface: EG, points: [...]}` |
 
-## Ribbon: Add-ins › T3Lab MCP
+## Several drawings at once · working in the background
 
-Cùng nút, thứ tự, icon (T3 Space Line của t3lab-revit-api, theo `COLORTHEME`) và câu chữ với panel của [T3Lab Revit MCP](https://github.com/thanhtranarch/t3lab_mcp-revit) trên tab Add-Ins của Revit.
+- **No switching:** a tool with an `autocad_document` argument (marked `*` by `B tools`) works in any open drawing: the
+  active one, another open one, or one opened **in the background**, without changing what you are looking at. The result
+  names the `document` with `active_document: false`; the Agent Cursors palette shows "· in <file>".
+- **Open in the background:** `open_document path=... background=true` (reads the .dwg into memory): no window, you do not
+  see it, the active drawing stays. Save / close: `save_document document=<name> [path=...]`,
+  `close_document document=<name> save=true|discard_changes=true`.
+- **Tools that need the active drawing** (no `autocad_document`: zoom, views, screenshot, selection, UCS, system variables,
+  layouts / viewports / page setups, PDF plotting, `run_command`; `edit_geometry operation=boundary`) called with another
+  drawing's `autocad_document` are refused before they run: `{"error_code": "needs_active_document", "nothing_ran": true}`.
+- Which tool works where is proven from the source: `python -I scripts/check_tool_scopes.py` (CI); a tool declares
+  `scope: ToolScope.Active` or `ToolScope.Open` (needs a drawing open in AutoCAD, not one in the background) in `Registry.Add`.
+- Limit: AutoCAD runs one API call at a time, so several drawings are worked on **in turns** (fair queue). For real parallel
+  work, open several AutoCADs (one port each, `B status` lists them) and pin one with `--port`.
+- A drawing in the background is a `.dwg` only; saving overwrites that file (changes someone else made meanwhile are lost).
+  Each call sets `WorkingDatabase` to the target drawing and back. Stopping the server (Stop / Reload / quitting AutoCAD)
+  drops unsaved background drawings (logged).
 
-| Nút | Lệnh | Việc |
+## Commands: ribbon and typed commands, command line, MCP tools
+
+Everything you can do in AutoCAD also works from a shell (`B` = `python -I "%APPDATA%\T3LabCAD\bridge.py"`) and, except what only you may do, from an AI app over MCP.
+
+| Action | AutoCAD (Add-ins › T3Lab MCP · typed command) | Command line | MCP tool |
+|---|---|---|---|
+| Start / stop the server | Start / Stop · `T3MCP` (`T3MCPSTART`, `T3MCPSTOP`) | — (`B status` says whether it runs) | — |
+| Agent Cursors | Agent Cursors · `T3CURSORS` | `B cursors status\|on\|pause` | `agent_cursors` (status · on · pause) |
+| Turn Agent Cursors off · Resume | buttons on the palette / `T3CURSORS` | — (you only) | — (you only) |
+| Connect AI apps | Connect AI · `T3MCPCONNECT` | `B connect [--check] [--remove]` | — |
+| MCP Settings | Settings · `T3MCPSETTINGS` | `B settings` (window) · `B settings show` · `B settings set tier=read ...` | — (you only) |
+| Status | Status · `T3MCPSTATUS` | `B status` | `get_status` |
+| Reload the core | Reload · `T3MCPRELOAD` | `B reload` | `reload_addin` |
+| Any tool | — | `B call <tool> --param=value` | the tool itself |
+| Check exported files | — | `B verify <file\|folder> --expect=N` | — |
+
+Turning Agent Cursors off and Resume are yours only: an AI app may not hide its work or lift your Pause.
+
+## Command line (CLI)
+
+```
+B help                                                    # every command
+B tools layer                                             # tools matching a word, * = works in any open document
+B help update_entities                                    # parameters: type, required, choices
+B call query_entities --out=tsv --pick=handle,type,layer  # one row per item, readable in Excel / awk
+B verify "D:\Export" --ext=pdf,dwg --expect=12            # exported files exist, are not empty, have the right format
+
+```
+
+Same path as MCP: tier, audit, queue; Agent Cursors shows "cli". `--port=<n>` picks one AutoCAD (`B status` lists them); `--document=<name>` works in another open document without switching. Exit codes: 0 done · 1 the tool or AutoCAD refused or failed (`error_code`) · 2 wrong command or arguments (nothing ran).
+
+## Several AI apps at once · bridge options
+
+AutoCAD runs one call at a time. The add-in queues calls fairly (`Conductor.cs`, the same file as T3Lab Revit MCP): a person
+chatting goes before autonomous agents, then round robin per agent, so one busy agent does not block the others.
+`cancel_command` and `t3lab_narrate` never wait in line. `T3MCPSTATUS` and `health` show who holds AutoCAD and how many calls wait. A call that cannot start within `queue_wait_s` (default 45 s) does **not** run and returns `{"error_code": "autocad_busy", "nothing_ran": true, "retry_after_s": …, "running": {…}}`, so nothing changes after the AI app has given up.
+
+Add these to the `args` of `t3lab-cad-mcp` in an AI app's config, or set the variables (own `T3LABCAD_` prefix: the `T3LAB_*` variables of T3Lab pyRevit do not affect it):
+
+| Option | Variable | What it does |
 |---|---|---|
-| **Start / Stop** | `T3MCP` | Bật/tắt server MCP. Tắt thì lần mở AutoCAD sau cũng không tự chạy (file `%APPDATA%\T3LabCAD\autostart.off`) tới khi bấm Start (`T3MCPSTART` / `T3MCPSTOP` vẫn dùng được) |
-| **Agent Cursors** | `T3CURSORS` | Bật/tắt bảng theo dõi AI (server đang tắt thì bật luôn server) |
-| **Connect AI** | `T3MCPCONNECT` | Thêm AutoCAD vào mọi AI app trên máy (Claude Desktop, Claude Code, Codex, Cursor, VS Code, Gemini CLI, Windsurf, Antigravity), hoặc chọn *Check* để chỉ kiểm tra. Chạy `register_mcp.py` (giống của Revit) trong một cửa sổ console |
-| **Status** · **Settings** · **Reload** | `T3MCPSTATUS` · `T3MCPSETTINGS` · `T3MCPRELOAD` | Port, tool, số lần gọi, hàng đợi, Agent Cursors, log · [MCP Settings](#mcp-settings) · nạp lại `T3LabCAD.Core.dll` sau khi cập nhật |
+| `--tier=read` · `trusted` · `experimental` | `T3LABCAD_TIER` | `read`: read tools only · `trusted`: also tools that change the model or write files · `experimental` (default): also `run_command`. A tool above the tier is hidden and refused (`tier_denied`) before it reaches AutoCAD |
+| `--deny=a,b` | `T3LABCAD_DENY` | Turn some tools off for this AI app (`tool_denied`) |
+| `--agent=<name>` | `T3LABCAD_AGENT` | Name shown on Agent Cursors and the Agent Bar (default: the AI app's name) |
+| `--lane=person` · `task` · `auto` | `T3LABCAD_LANE` | Queue order (autonomous bots: `auto`). Order only, no rights |
+| `--queue-wait=45` | `T3LABCAD_QUEUE_WAIT_S` | Longest wait for a turn, in seconds |
+| `--audit=0` | `T3LABCAD_AUDIT=0` | Turn off the log `%APPDATA%\T3LabCAD\audit\<date>.jsonl` (one line per call: agent, tool, ok / error_code, time; never arguments) |
 
-## Agent Cursors — xem AI đang làm gì
+Errors an AI app acts on are JSON `{error_code, message, retryable, nothing_ran, hint}`: `autocad_busy`, `paused_by_user`, `needs_active_document` (add-in); `tier_denied`, `tool_denied`, `autocad_not_running`, `timeout`, `bridge_error` (bridge).
 
-Giống hệt Agent Cursors của T3Lab Revit MCP (cùng bố cục, chữ, màu, nút): bảng hoạt động cho biết AI app nào đang làm việc trong AutoCAD, nó định làm gì và đang ở bước nào. Mặc định **tắt**. Bật / tắt bằng nút **Agent Cursors** (Add-ins › T3Lab MCP) hoặc lệnh `T3CURSORS`. Khi AI gọi tool lần đầu mà bảng đang tắt, dòng lệnh nhắc gõ `T3CURSORS`.
+## Running beside other T3Lab tools
 
-- **Bảng hoạt động** (palette, dock trái / phải, sáng / tối theo `COLORTHEME`): mỗi AI app (tên lấy từ MCP `clientInfo`: Claude, Claude Code, Cursor, ChatGPT...): con trỏ màu, tên, trạng thái, số lần gọi · số thay đổi, mục tiêu, kế hoạch *Step 2/5* + thanh tiến độ + ✓ ▸ ○, dải màu của việc đang chạy (đọc, tạo, sửa, xoá, file, xem, lệnh); rồi **RECENT**: 6 bước gần nhất (✓ ⏸ – ✕, "Claude · 12 s ago", số thay đổi · giây hoặc lỗi; "–" = không chạy vì AutoCAD bận). Trạng thái: *In line · 1 ahead* (xếp hàng sau AI khác, dải vàng) · *Waiting for AutoCAD* (tới lượt nhưng AutoCAD đang mở dialog) · *Working 12 s* · *Thinking ···* (vừa xong một bước, chờ model, 20 s) · *Idle · last step 3 min ago*.
-- **Mỗi chat một agent:** hai cửa sổ Claude Code là "Claude Code" và "Claude Code 2", hai màu, hai con trỏ.
-- **Nút** (cùng thứ tự với Revit): *Pause / Resume* (AI chỉ được đọc / xem; tool sửa bản vẽ hoặc ghi file bị từ chối kèm lời nhắn cho AI, kể cả lệnh đang chờ) · *Select* (chọn và zoom tới đối tượng AI đã tạo / sửa) · *Replay* (chiếu lại các bước trên bản vẽ) · *Clear*.
-- **Show on drawing** (mặc định bật, như Revit): con trỏ của từng AI lướt tới chỗ đang làm, khung xanh lá = tạo mới, xanh dương = sửa, dấu × đỏ = xoá, xám = đọc (kèm đối tượng + layer). Chỉ là hình tạm (transient), không vào bản vẽ, không vào Undo, không in.
-  - Tag con trỏ nền pastel + chữ đậm màu, ghi **thứ vừa làm**: "Claude · Line 3450", "Circle Ø1000", "Block Door-900", "Line ×4"; lúc chạy ghi việc đang làm, giữa hai bước ghi "thinking ···".
-  - **Vẽ theo (draw-along):** line, polyline, arc, circle mới tạo → con trỏ chạy dọc từ đầu tới cuối, kèm một vệt màu.
-  - Hai AI cùng trỏ một chỗ thì đứng lệch nhau.
-- **Follow:** tự zoom tới vùng AI vừa làm (như Follow của Revit).
-- AI có thể gọi `t3lab_narrate` (goal, tasks, step, done) để bảng hiện kế hoạch; không gọi thì bảng vẫn hiện từng tool.
-- Lựa chọn lưu ở `%APPDATA%\T3LabCAD\agent_cursors.json`. Nút X chỉ đóng bảng: `T3CURSORS` mở lại, gõ khi bảng đang mở thì tắt hẳn. Bước đọc / xem chỉ di chuyển con trỏ (không khung, không zoom). "Select" chỉ chọn đối tượng AI đã sửa trong bản vẽ và space đang mở. Mọi lỗi của phần hiển thị chỉ ghi log, không làm hỏng lời gọi tool.
+Every T3Lab MCP can run on the same PC, and T3Lab (pyRevit) too. Nothing is shared but the T3Lab Agent Bar, which reads every `activity.jsonl`; Connect only writes or removes its own server entry.
 
-Ý tưởng con trỏ nhiều agent tham khảo từ [swarm-cursors](https://github.com/thanhtranarch/swarm-cursors) (chỉ lấy ý tưởng, không dùng mã).
-
-## MCP Settings
-
-Một cửa sổ nhỏ, bản gọn của MCP Control trong T3Lab Lite, giống hệt nhau ở 5 T3Lab MCP (`bridge/t3lab_mcp_settings.py`).
-Mở bằng nút **Settings** (Add-ins › T3Lab MCP) hoặc lệnh `T3MCPSETTINGS`, nút **Settings** trên T3Lab Agent Bar, hoặc `python -I "%APPDATA%\T3LabCAD\bridge.py" settings`.
-
-| Tab | Việc |
-|---|---|
-| **Connect** | *Connect all AI apps* · *Check* · *Remove* (chạy `bridge.py connect`, kết quả hiện ngay trong cửa sổ) · đoạn JSON `mcpServers` + *Copy* cho AI app khác |
-| **Settings** | AI được làm gì: *Read only* / *Change* / *Everything* (= `--tier` read · trusted · experimental) · tool bị chặn (`--deny`) · thời gian chờ lượt tối đa (`--queue-wait`) · audit log · khởi động server cùng AutoCAD (`autostart.off`) |
-
-Lưu ở `%APPDATA%\T3LabCAD\settings.json`, áp cho **mọi** AI app dùng AutoCAD từ lệnh gọi kế tiếp (không cần restart AI app).
-Cờ `--tier` / `--deny` hoặc biến `T3LABCAD_*` trong config của một AI app vẫn thắng cho app đó. Không có tool MCP nào đổi
-được cài đặt này: chỉ người dùng (cửa sổ hoặc `bridge.py settings set tier=read deny=a,b queue_wait_s=60 audit=off`).
-Python nhúng (embeddable) không có tkinter: khi đó cửa sổ mở `settings.json` trong Notepad.
-
-## Lệnh: nút, lệnh gõ, CLI, tool MCP
-
-Mọi việc trên ribbon đều làm được từ dòng lệnh (`B` = `python -I "%APPDATA%\T3LabCAD\bridge.py"`) và — trừ Start / Stop, Connect AI, Settings — từ AI app qua MCP. Cùng bảng ở README của T3Lab Revit MCP.
-
-| Việc | Revit (Add-Ins › T3Lab MCP) | AutoCAD (Add-ins › T3Lab MCP · lệnh gõ) | Dòng lệnh | Tool MCP |
+| | MCP server | Ports | Data folder | Environment variables |
 |---|---|---|---|---|
-| Bật / tắt server | Start / Stop | Start / Stop · `T3MCP` (`T3MCPSTART`, `T3MCPSTOP`) | — (server nằm trong app; `B status` cho biết có chạy không) | — |
-| Agent Cursors | Agent Cursors | Agent Cursors · `T3CURSORS` | `B cursors status\|on\|pause` | `agent_cursors` (status · on · pause) |
-| Tắt Agent Cursors · Resume | nút trên thanh / ribbon | nút trên bảng / `T3CURSORS` | — (chỉ người dùng) | — (chỉ người dùng) |
-| Kết nối AI app | Connect AI | Connect AI · `T3MCPCONNECT` | `B connect [--check] [--remove]` | — |
-| Cài đặt MCP | Settings | Settings · `T3MCPSETTINGS` | `B settings` (cửa sổ) · `B settings show` · `B settings set tier=read ...` | — (chỉ người dùng) |
-| Trạng thái | Status | Status · `T3MCPSTATUS` | `B status` | `get_revit_context` / `get_status` |
-| Nạp lại core | Reload | Reload · `T3MCPRELOAD` | `B reload` | `reload_addin` |
-| Mọi tool | — | — | `B call <tool> --tham_so=giá_trị` | chính tool đó |
-| Kiểm tra file xuất | — | — | `B verify <file\|thư mục> --expect=N` | — |
+| T3Lab Revit MCP | `t3lab-revit-mcp` | 48910–48918 | `%APPDATA%\T3LabRevit` | `T3LABREVIT_*` |
+| T3Lab CAD MCP | `t3lab-cad-mcp` | 48900–48908 | `%APPDATA%\T3LabCAD` | `T3LABCAD_*` |
+| T3Lab SketchUp MCP | `t3lab-sketchup-mcp` | 48920–48928 | `%APPDATA%\T3LabSketchUp` | `T3LABSKETCHUP_*` |
+| T3Lab Archicad MCP | `t3lab-archicad-mcp` | Archicad's JSON API, 19723–19743 | `%APPDATA%\T3LabArchicad` | `T3LABARCHICAD_*` |
+| T3Lab Tekla MCP | `t3lab-tekla-mcp` | 48930–48938 | `%APPDATA%\T3LabTekla` | `T3LABTEKLA_*` |
+| T3Lab (pyRevit, t3lab-revit-api) | `t3lab-revit` | 48884–48894 | `%APPDATA%\T3LabAI` | `T3LAB_*` |
 
-Bật/tắt Agent Cursors và Resume chỉ người dùng làm được: AI app không được giấu việc của mình hay gỡ Pause của người dùng.
+**With T3Lab (pyRevit, t3lab-revit-api):** its MCP Control › Connect installs **this same package** (`T3LabCAD.zip` of the
+latest release) and writes the same entry `t3lab-cad-mcp` = `python -I %APPDATA%\T3LabCAD\bridge.py` as Connect AI here, so
+whichever writes last is right. The old name `t3lab-autocad` is replaced by both sides on the next Connect, only when that
+entry runs this bridge. This holds because of:
 
-## Nhiều file cùng lúc · làm việc trên nền
-
-- **Không cần chuyển file:** tool nào có tham số `autocad_document` (`B tools` đánh dấu `*`; 34 / 66 tool) làm việc trong bất kỳ bản vẽ nào đang mở — file đang active, file khác đang mở, hoặc file mở **trên nền** — mà không đổi file người dùng đang xem. Kết quả ghi `document` + `active_document: false`; thanh Agent Cursors ghi "· in <file>".
-- **Mở trên nền:** `open_document path=... background=true` (đọc cả file .dwg vào bộ nhớ) — không có cửa sổ, người dùng không thấy, file đang active giữ nguyên. Lưu / đóng: `save_document document=<tên> [path=...]`, `close_document document=<tên> save=true|discard_changes=true`.
-- **Tool cần file active** (không có `autocad_document`: zoom, view, screenshot, selection, UCS, system variable, layout / viewport / page setup, plot PDF, `run_command`; `edit_geometry operation=boundary`) gọi kèm `autocad_document` của file khác → bị từ chối trước khi chạy: `{"error_code": "needs_active_document", "nothing_ran": true}`.
-- Danh sách tool nào làm được ở đâu được chứng minh từ mã nguồn: `python -I scripts/check_tool_scopes.py` (CI chạy); tool khai `scope: ToolScope.Active` hoặc `ToolScope.Open` (cần bản vẽ mở trong AutoCAD, không phải bản vẽ trên nền) trong `Registry.Add`.
-- Giới hạn: AutoCAD chỉ chạy một lời gọi API một lúc, nên nhiều file được xử lý **xen kẽ** (hàng đợi công bằng), không song song trong một AutoCAD. Muốn song song thật: mở nhiều AutoCAD (mỗi cái một port, `B status` liệt kê), ghim bằng `--port`.
-- Bản vẽ trên nền chỉ là `.dwg`; lưu thì ghi đè đúng file đó (người khác sửa file trong lúc đó sẽ bị ghi đè). Mỗi lời gọi đặt `WorkingDatabase` sang bản vẽ đích rồi trả lại. Tắt server (Stop / Reload / thoát AutoCAD) thì bản vẽ trên nền chưa lưu bị bỏ (log ghi lại).
-
-## Dòng lệnh (CLI)
-
-```
-B help                                         # mọi lệnh
-B tools wall                                   # tool khớp từ khoá, * = làm được trong file khác
-B help update_entities                        # tham số: kiểu, bắt buộc, lựa chọn
-B call list_layers --document="Plan B.dwg" --out=tsv
-B call query_entities --out=tsv --pick=handle,type,layer # một dòng một phần tử, đọc được bằng Excel / awk
-B verify "D:\Export" --ext=pdf,dwg --expect=12   # file xuất có đủ, không rỗng, đúng định dạng
-```
-
-Cùng đường đi với MCP (tier, audit, hàng đợi, Agent Cursors ghi "cli"). Exit code: 0 xong · 1 tool / AutoCAD từ chối hoặc lỗi (`error_code`) · 2 sai lệnh / tham số (không có gì chạy).
-
-## Nhiều AI cùng lúc · tuỳ chọn bridge
-
-AutoCAD chỉ chạy một lời gọi một lúc. Add-in xếp hàng công bằng (`Conductor.cs`): người đang chat trước bot, rồi xoay vòng theo từng agent (một agent gọi dồn dập không chặn agent khác). Lời gọi chờ quá hạn (`queue_wait_s`, mặc định 45 s) thì **không chạy** và trả về `{"error_code": "autocad_busy", "nothing_ran": true, "retry_after_s": …, "running": {...}}`, nên không có thay đổi nào xảy ra sau khi AI đã bỏ cuộc. `cancel_command` và `t3lab_narrate` không phải xếp hàng. `T3MCPSTATUS` và `health` cho thấy ai đang giữ AutoCAD và bao nhiêu lời gọi đang chờ.
-
-Tuỳ chọn thêm vào `args` của server `t3lab-cad-mcp` trong config AI app (hoặc biến môi trường; tiền tố `T3LABCAD_` riêng, nên biến `T3LAB_*` của T3Lab pyRevit không ảnh hưởng tới add-in này):
-
-| Tuỳ chọn | Biến | Việc |
-|---|---|---|
-| `--tier=read` · `trusted` · `experimental` | `T3LABCAD_TIER` | `read`: chỉ tool đọc · `trusted`: thêm tool sửa bản vẽ / ghi file · `experimental` (mặc định): thêm `run_command`. Tool vượt tier bị ẩn và bị từ chối (`tier_denied`) trước khi tới AutoCAD |
-| `--deny=a,b` | `T3LABCAD_DENY` | Tắt vài tool cho client này (`tool_denied`) |
-| `--agent=<tên>` | `T3LABCAD_AGENT` | Tên hiện trên Agent Cursors (mặc định: tên app) |
-| `--lane=person` · `task` · `auto` | `T3LABCAD_LANE` | Thứ tự hàng đợi (bot tự chạy: `auto`). Chỉ xếp thứ tự, không cấp quyền |
-| `--queue-wait=45` | `T3LABCAD_QUEUE_WAIT_S` | Thời gian chờ tối đa (giây) để tới lượt |
-| `--audit=0` | `T3LABCAD_AUDIT=0` | Tắt nhật ký `%APPDATA%\T3LabCAD\audit\<ngày>.jsonl` (mỗi lời gọi một dòng: agent, tool, ok / error_code, thời gian; không ghi tham số) |
-
-Lỗi có `error_code` là JSON `{error_code, message, retryable, nothing_ran, hint}`: `autocad_busy`, `paused_by_user` (add-in); `tier_denied`, `tool_denied`, `autocad_not_running`, `timeout`, `bridge_error` (bridge).
-
-## Chạy cùng T3Lab (pyRevit extension)
-
-MCP Control › Connect của T3Lab (t3lab-revit-api) cài **chính gói này** (`T3LabCAD.zip` của release mới nhất) và ghi cùng một entry `t3lab-cad-mcp` = `python -I %APPDATA%\T3LabCAD\bridge.py`, giống Connect AI ở đây, nên ai ghi sau cũng đúng. Tên cũ `t3lab-autocad` (trước 1.5.0) được cả hai bên thay khi Connect lại, chỉ khi entry đó chạy bridge này. Giữ được vì:
-
-| Hợp đồng | Ở đâu |
+| Contract | Where |
 |---|---|
-| Zip chỉ có `T3LabCAD.bundle/`, `T3LabCAD/`, `manifest.json` (installer của T3Lab từ chối file khác) | `scripts/package.py` dừng build nếu có file lạ |
-| `bridge.py` chạy không tham số = MCP stdio | `main()` của bridge |
-| Loader cũ + Core mới (Connect cập nhật khi AutoCAD đang mở, Loader bị khoá): `Entry.Start(string, Action)`, `Stop`, `Status`, `ToggleAgentCursors` giữ nguyên chữ ký | `src/T3LabCAD.Core/Entry.cs` |
-| Cổng 48900–48908 (T3Lab: 48884–48894, T3Lab Revit MCP: 48910–48918), biến môi trường `T3LABCAD_*` (T3Lab dùng `T3LAB_*`) | bridge, `src/T3LabCAD.Core/Entry.cs` |
+| The zip holds only `T3LabCAD.bundle/`, `T3LabCAD/`, `manifest.json` (T3Lab's installer refuses other files) | `scripts/package.py` stops the build on a stray file |
+| `bridge.py` without arguments = MCP stdio | the bridge's `main()` |
+| Old Loader + new Core (Connect updates while AutoCAD is open and the Loader is locked): `Entry.Start(string, Action)`, `Stop`, `Status`, `ToggleAgentCursors` keep their signatures | `src/T3LabCAD.Core/Entry.cs` |
+| Ports 48900–48908 and `T3LABCAD_*` variables, apart from T3Lab's | the bridge, `src/T3LabCAD.Core/Entry.cs` |
 
-## An toàn
+## Safety
 
-- Server chỉ nghe `127.0.0.1`.
-- `run_command` từ chối AutoLISP (`(`, `!`) và các lệnh nạp / chạy code hoặc mở chương trình khác (SHELL, NETLOAD, APPLOAD, SCRIPT, VBARUN...).
-- Tool ghi bị từ chối khi người dùng đang ở giữa một lệnh.
-- `close_document` không đóng bản vẽ chưa lưu trừ khi `save=true` hoặc `discard_changes=true`; `rename_document` cũng vậy (`save_changes=true`).
-- `delete_drawing_file` chỉ xoá file AutoCAD (.dwg, .dxf, .dwt, .dws, .bak, .sv$) không đang mở, mặc định vào Recycle Bin; ổ mạng / USB phải `permanent=true`.
-- `delete_object` / `purge` không xoá đối tượng còn đang dùng, layer 0, style Standard, đối tượng current, Model hay layout giấy cuối cùng; `purge dry_run=true` chỉ báo cáo. Xoá nhiều tên cùng lúc: mỗi tên thành công / thất bại riêng.
-- Không đổi tên / xoá layer, style của xref (tên dạng `XREF|NAME`); xref thì dùng `manage_xref`.
-- `export_entities` không ghi đè file có sẵn trừ khi `overwrite=true`, không ghi vào bản vẽ đang mở.
-- `space: "block:TÊN"` không sửa xref, layout hay block ẩn danh (dynamic block / dim); sửa block thì mọi insert của nó đổi theo.
-- Array tối đa 5 000 bản sao / lần.
-- `replace_text` bỏ qua đối tượng trên layer bị khoá (có đếm); MTEXT có định dạng cắt ngang chữ cần tìm thì chỉ báo, không sửa. `dry_run=true` để xem trước.
-- `sync_block_attributes` giữ giá trị attribute; vị trí / kiểu chữ theo định nghĩa block, trừ khi `keep_positions=true`. Attribute không còn trong định nghĩa bị xoá (`remove_extra=false` để giữ).
-- `import_from_drawing replace=true` định nghĩa lại block / layer / style đã có (đánh dấu destructive), mọi insert của block bị thay đổi theo.
-- `quantity_takeoff` / `extract_block_data` ghi đè file CSV cũ (báo lỗi nếu file đang mở trong Excel).
-- `export_pdf` / `publish_pdf` ghi đè file PDF cũ (báo lỗi nếu file đang mở trong trình xem PDF), tạm đặt `BACKGROUNDPLOT=0` rồi trả lại, và trả về layout đang mở như trước.
-- Text, tên layer, block, attribute là dữ liệu do người vẽ nhập: Claude được dặn coi đó là dữ liệu, không phải lệnh.
+- The add-in listens on `127.0.0.1` only.
+- Every change is one Undo step in AutoCAD.
+- **Pause** refuses every tool that changes the model or writes files; read tools still run. Only you resume.
+- The tier decides what an AI app may do (MCP Settings); `run_command` needs `experimental`.
 
-## Phát triển
+- `run_command` refuses AutoLISP (`(`, `!`) and commands that load or run code or start other programs (SHELL, NETLOAD, APPLOAD, SCRIPT, VBARUN…).
+- Write tools are refused while you are in the middle of a command.
+- `close_document` does not close an unsaved drawing unless `save=true` or `discard_changes=true`; `rename_document` the same (`save_changes=true`).
+- `delete_drawing_file` deletes only AutoCAD files (.dwg, .dxf, .dwt, .dws, .bak, .sv$) that are not open, to the Recycle Bin by default; network and USB drives need `permanent=true`.
+- `delete_object` / `purge` never delete objects in use, layer 0, the Standard style, current objects, Model or the last paper layout; `purge dry_run=true` only reports. Several names at once: each succeeds or fails on its own.
+- Layers and styles of an xref (`XREF|NAME`) are not renamed or deleted; use `manage_xref` for xrefs.
+- `export_entities` does not overwrite an existing file unless `overwrite=true`, and never writes into an open drawing.
+- `space: "block:NAME"` does not edit xrefs, layouts or anonymous blocks (dynamic blocks / dims); editing a block changes every insert of it.
+- Arrays: at most 5 000 copies per call.
+- `replace_text` skips entities on locked layers (counted); formatted MTEXT that splits the searched text is reported, not changed. `dry_run=true` previews.
+- `sync_block_attributes` keeps attribute values; position / text style follow the block definition unless `keep_positions=true`. Attributes no longer in the definition are removed (`remove_extra=false` keeps them).
+- `import_from_drawing replace=true` redefines existing blocks / layers / styles (marked destructive); every insert of a block changes with it.
+- `quantity_takeoff` / `extract_block_data` overwrite an old CSV (an error if Excel has it open).
+- `export_pdf` / `publish_pdf` overwrite an old PDF (an error if a PDF viewer has it open), set `BACKGROUNDPLOT=0` for the plot and put it back, and return to the layout you were on.
+- Text, layer, block and attribute names are data typed by the person who drew them: AI apps are told to treat them as data, not instructions.
 
-Mã nguồn tool (`src/T3LabCAD.Core/Tools/`):
+## Build and test
 
-| File | Tool |
+Tool sources (`src/T3LabCAD.Core/Tools/`):
+
+| File | Tools |
 |---|---|
-| `StatusTools.cs` | trạng thái, system variable |
-| `DocumentTools.cs` | mở / tạo / lưu / đóng / chuyển bản vẽ, list / activate layout |
-| `FileTools.cs` | tìm / đổi tên / xoá file bản vẽ |
-| `LayoutTools.cs` | tạo layout, thêm / sửa viewport |
+| `StatusTools.cs` | state, system variables |
+| `DocumentTools.cs` | open / new / save / close / switch drawings, list / activate layouts |
+| `FileTools.cs` | find / rename / delete drawing files |
+| `LayoutTools.cs` | create layouts, add / change viewports |
 | `ExportTools.cs` | `export_pdf` (PlotEngine), `publish_pdf` (Publisher + DSD) |
-| `LayerTools.cs` | layer |
-| `StyleTools.cs` | text style, dim style, linetype |
-| `NamedObjectTools.cs` | list / rename / delete / purge mọi loại đối tượng có tên, group |
+| `LayerTools.cs` | layers |
+| `StyleTools.cs` | text styles, dim styles, linetypes |
+| `NamedObjectTools.cs` | list / rename / delete / purge named objects, groups |
 | `ImportTools.cs` | `import_from_drawing` |
-| `QueryTools.cs` | truy vấn entity, text, block, selection |
+| `QueryTools.cs` | entity, text, block and selection queries |
 | `MeasureTools.cs` | `measure`, `quantity_takeoff`, `extract_block_data` |
-| `EditTools.cs` | vẽ, sửa, xoá, transform, block, explode |
-| `Annotation.cs` | các kiểu `add_entities`: table, mleader, dim radius / diameter / angular / arc / ordinate / chain |
+| `EditTools.cs` | draw, edit, delete, transform, blocks, explode |
+| `Annotation.cs` | `add_entities` kinds: table, mleader, dim radius / diameter / angular / arc / ordinate / chain |
 | `ModifyTools.cs` | `replace_text`, `edit_geometry`, `sync_block_attributes` |
-| `GeometryOps.cs` | extend, trim, break, fillet, chamfer (cho `edit_geometry`) |
-| `FieldTools.cs` | field trong text / mtext, `update_fields` |
+| `GeometryOps.cs` | extend, trim, break, fillet, chamfer (for `edit_geometry`) |
+| `FieldTools.cs` | fields in text / mtext, `update_fields` |
 | `SheetTools.cs` | `set_page_setup`, `layer_state` |
 | `ReferenceTools.cs` | `attach_underlay`, `export_entities` (WBLOCK), `set_ucs` |
-| `CivilTools.cs` | `attach_point_cloud`, `civil_query`, `civil_points` (Civil 3D qua reflection: không cần tham chiếu DLL Civil 3D, AutoCAD thường vẫn nạp được) |
-| `XrefTools.cs` | xref |
-| `ViewTools.cs` | zoom, screenshot, named view |
+| `CivilTools.cs` | `attach_point_cloud`, `civil_query`, `civil_points` (Civil 3D through reflection: no Civil 3D DLL reference, plain AutoCAD still loads) |
+| `XrefTools.cs` | xrefs |
+| `ViewTools.cs` | zoom, screenshot, named views |
 | `CommandTools.cs` | `run_command`, `cancel_command`, `reload_addin` |
 
-Agent Cursors (`src/T3LabCAD.Core/`): `AgentCursors.cs` (theo dõi bước, tên AI, `t3lab_narrate`, cài đặt), `ActivityPalette.cs` (bảng hoạt động), `CursorOverlay.cs` (con trỏ + khung trên bản vẽ bằng TransientManager). Hook trong `Rpc.CallTool`.
+Agent Cursors (`src/T3LabCAD.Core/`): `AgentCursors.cs` (steps, AI app names, `t3lab_narrate`, settings), `ActivityPalette.cs`
+(the palette), `CursorOverlay.cs` (cursors and frames on the drawing with TransientManager); hooked in `Rpc.CallTool`.
+The queue (`src/T3LabCAD.Core/Conductor.cs`): one AutoCAD slot for every AI app, no AutoCAD API, its own test without AutoCAD.
+Shared helpers: `Acad.cs` (space, layer, colour…), `Describe.cs` (entity → JSON), `Metrics.cs` (length / area), `Csv.cs` (UTF-8 CSV for Excel).
 
-Hàng đợi (`src/T3LabCAD.Core/Conductor.cs`): một slot AutoCAD cho mọi AI app, không dùng AutoCAD API, test riêng không cần AutoCAD: `dotnet run --project tests/conductor_test`.
+Adding a tool: a method in one of the files above and `Registry.Add(...)` in `Register()` (schema with the `Sch` helper); a new
+file adds `XxxTools.Register()` to `Registry.Build()`. Pick a `ToolKind`:
 
-Dùng chung (`src/T3LabCAD.Core/`): `Acad.cs` (space, layer, màu...), `Describe.cs` (entity → JSON), `Metrics.cs` (length / area), `Csv.cs` (CSV UTF-8 cho Excel).
+- `Read`: read only, with a transaction ready (`ctx.Tr`).
+- `Write`: locks the document; the transaction commits on return and rolls back on an error = one Undo step. `tx: false` when the tool opens its own transactions (layout switch, plot, xref reload…).
+- `App`: opens / closes / switches drawings in AutoCAD's application context (`ExecuteInApplicationContext`). Code in the document context that switches the active drawing hangs until the old drawing is active again.
+- `background: true`: runs on the socket thread and calls `Entry.Main.Run` when it needs AutoCAD (`run_command`, `list_drawing_files`).
+- `writesFiles: true`: a `Read` tool that may write files (CSV): not declared read-only to AI apps.
 
-Thêm tool: tạo method trong một file trên và `Registry.Add(...)` trong `Register()` (schema viết bằng helper `Sch`); file mới thì thêm `XxxTools.Register()` vào `Registry.Build()`. Chọn `ToolKind`:
-- `Read` — chỉ đọc, có transaction sẵn (`ctx.Tr`).
-- `Write` — khoá document, transaction tự commit khi trả về / rollback khi lỗi = 1 bước Undo. `tx: false` khi tool tự mở transaction (đổi layout, plot, xref reload...).
-- `App` — mở/đóng/chuyển bản vẽ, chạy trong application context của AutoCAD (`ExecuteInApplicationContext`). Lưu ý: code chạy ở document context mà đổi bản vẽ active sẽ bị treo tới khi bản vẽ cũ được active lại.
-- `background: true` — chạy trên luồng socket, tự gọi `Entry.Main.Run` khi cần AutoCAD (`run_command`, `list_drawing_files`).
-- `writesFiles: true` — tool `Read` có thể ghi file (CSV): không khai báo là read-only với Claude.
-
-`bridge/tools_snapshot.json` là danh sách tool gửi cho Claude khi AutoCAD chưa mở. Sau khi thêm/sửa tool, tạo lại từ mã nguồn (không cần AutoCAD; CI kiểm tra bằng `--check`). Script đọc trực tiếp các lời gọi `Registry.Add` nên mô tả tool phải là chuỗi literal nối bằng `+`, hằng `const string` hoặc `static readonly string[]`, không dùng `$"..."`:
+`bridge/tools_snapshot.json` is the tool list sent while AutoCAD is closed. After adding or changing a tool, build it again
+from the source (no AutoCAD needed; CI checks it with `--check`). The script reads the `Registry.Add` calls, so a tool
+description must be string literals joined with `+`, a `const string` or a `static readonly string[]`, not `$"..."`:
 
 ```bash
 python -I scripts/gen_tools_snapshot.py
 ```
 
-Cập nhật khi AutoCAD đang mở:
+Update while AutoCAD is open: run `scripts/install.ps1` again, then type `T3MCPRELOAD` (or call `reload_addin`).
+`T3LabCAD.Loader.dll` is locked by AutoCAD: a Loader change needs an AutoCAD restart.
 
-```bash
-powershell -ExecutionPolicy Bypass -File scripts/install.ps1
-```
-
-rồi gõ `T3MCPRELOAD` trong AutoCAD (hoặc gọi tool `reload_addin`). Riêng `T3LabCAD.Loader.dll` bị AutoCAD khoá: đổi Loader thì phải khởi động lại AutoCAD.
-
-Test:
+Tests:
 
 ```bash
 python -I tests/smoke_bridge.py
+python -I tests/test_register.py
 python -I tests/test_settings.py
+python -I scripts/gen_tools_snapshot.py --check
+python -I scripts/check_tool_scopes.py
+dotnet run --project tests/conductor_test
+python -I tests/smoke_live.py          # needs a running AutoCAD (Windows)
 ```
 
-```bash
-python -I tests/smoke_live.py
-```
+- `smoke_bridge.py` runs without AutoCAD (`tests/mock_autocad.py`) and checks that the offline tool list matches the snapshot.
+- `smoke_live.py` needs AutoCAD. It only **reads** the drawing you have open; every write happens in a new drawing, and
+  file work in `%TEMP%\t3labcad_live_<pid>`, deleted at the end. It covers layouts, styles, linetypes, blocks, groups,
+  views, explode, purge, measure, join, boundary, intersections, tables, mleaders, dims, `replace_text`, attributes,
+  viewports, one call = one Undo step, extend / trim / break / fillet / chamfer, arrays, `block:NAME` edits, fields,
+  `t3lab_narrate`, layer states, page setups, UCS, WBLOCK, underlays, export / publish PDF and `reload_addin`.
 
-- `smoke_bridge.py` chạy không cần AutoCAD (dùng `tests/mock_autocad.py`); kiểm tra cả danh sách tool offline khớp snapshot.
-- `smoke_live.py` cần AutoCAD đang chạy (Windows). Chỉ **đọc** trên bản vẽ bạn đang mở. Mọi thao tác ghi làm trên một bản vẽ mới: tạo / đổi tên / xoá layout, style, linetype, block, group, view; explode; purge; đo (diện tích hình chữ nhật 1000 × 500 = 500 000, offset 100 ra ngoài = 840 000), join, boundary, giao điểm; table, mleader, 5 kiểu dim + dim_chain; `replace_text` (tiếng Việt, mọi kiểu chữ hoa / thường); block có attribute + `sync_block_attributes`; `set_viewport`; và kiểm tra 1 lần gọi = 1 bước Undo (`_.U`). Import layer từ file khác và CSV cũng chạy trong thư mục tạm. Phần file (lưu, bản sao 2013, xref, đổi tên, xoá, export / publish PDF) làm trong thư mục tạm `%TEMP%\t3labcad_live_<pid>`, xoá khi xong. Bản 1.4: extend (500 → 1000), trim, break, fillet R200 (2 line 800 + cung 314.1593), chamfer 100 (141.4214), fillet mọi góc polyline (diện tích 491 415.9265), align, array lưới / tròn, giới hạn 5 000 bản sao, sửa trong `block:TÊN`, field diện tích, `t3lab_narrate`, layer state (save / export .las / rename / restore / import), page setup, UCS, WBLOCK, underlay ảnh PNG. Cuối cùng đóng bản vẽ thử không lưu và kiểm tra `reload_addin`.
+Release: `.github/workflows/release.yml` builds the three series on Ubuntu, runs `python scripts/package.py` and uploads
+`T3LabCAD.zip` to the GitHub release `v<Version>` (`src/Directory.Build.props`) on every merge to `main`, on a `v*` tag, or with
+**Run workflow**. The same version replaces the zip; a new release needs a new `<Version>` (`src/Directory.Build.props`,
+`AppVersion` in `bundle/PackageContents.xml` and `Entry.Version`). MCP Control in T3Lab downloads
+`releases/latest/download/T3LabCAD.zip`.
 
-Log: `%APPDATA%\T3LabCAD\logs\t3labcad.log`.
+## Troubleshooting
 
-## Phát hành
-
-`.github/workflows/release.yml` build 3 series trên Ubuntu, chạy `python scripts/package.py` và đưa `T3LabCAD.zip` lên GitHub Release `v<Version>` (`src/Directory.Build.props`). Chạy mỗi khi merge vào `main`, khi push tag `v*`, hoặc bấm **Run workflow** (Actions › Release). Cùng version thì file zip được thay; đổi `<Version>` để ra release mới (cả `src/Directory.Build.props`, `AppVersion` trong `bundle/PackageContents.xml` và `Entry.Version`). MCP Control trong T3Lab tải bản mới nhất từ `releases/latest/download/T3LabCAD.zip`.
-
-## Lịch sử phiên bản
-
-| Version | Nội dung |
+| Symptom | What to do |
 |---|---|
-| 1.0.0 | Bản phát hành duy nhất, version chung 1.0.0 cho mọi T3Lab MCP (Revit, CAD, SketchUp, Archicad, Tekla); gộp toàn bộ lịch sử trước. Add-in AutoCAD / Civil 3D 2022–2027 (panel **T3Lab MCP** trên tab Add-ins), server `t3lab-cad-mcp`, nhiều bản vẽ cùng lúc (cả bản vẽ mở trên nền), hàng đợi công bằng (`autocad_busy`), Agent Cursors (RECENT 30 bước + FILES, cuộn), bridge stdio + CLI, `activity.jsonl` + T3Lab Agent Bar. |
+| The AI app says AutoCAD is not reachable | Open AutoCAD; `T3MCPSTATUS` must say *listening on 127.0.0.1:489xx*. No T3Lab MCP panel → `NETLOAD` `T3LabCAD.Loader.dll` from the bundle folder, or install again |
+| The AI app does not list the server | Quit the AI app fully and open it again (Claude Desktop: tray icon › Quit). `bridge.py connect --check` shows which apps are connected |
+| `autocad_busy` | Another AI app is using AutoCAD (see `running`), or AutoCAD shows a dialog. Nothing ran; the AI app tries again after `retry_after_s` |
+| `paused_by_user` | You paused AI changes: **Resume** on the Agent Cursors palette |
+| `tier_denied` / `tool_denied` | The tool is above the tier or blocked: **MCP Settings › Settings**, or the flags in that AI app's config |
+| Logs | `%APPDATA%\T3LabCAD\logs\t3labcad.log` |
 
-## Dự kiến (chưa làm)
+## Status
 
-Đợt 2–7 đã xong trong 1.4.0. Tiếp theo (theo thứ tự):
+Builds for the three series; the bridge, registration and settings tests run without AutoCAD; `smoke_live.py` runs against a
+real AutoCAD on Windows. **NEEDS VERIFICATION in AutoCAD** for anything changed since the last live run.
 
-1. Chuyển chữ TCVN3 / VNI sang Unicode (`convert_text_encoding`; `get_texts` tự giải mã).
-2. `audit_drawing` / `clean_drawing` (AUDIT, purge sâu, xoá đối tượng rỗng / trùng).
-3. `layer_standard`: kiểm tra / áp chuẩn layer từ CSV.
-4. `tag_areas` (ghi diện tích phòng), hatch theo điểm chọn, sửa hatch.
+Planned (not done yet), in order:
+
+1. Convert TCVN3 / VNI text to Unicode (`convert_text_encoding`; `get_texts` decodes it).
+2. `audit_drawing` / `clean_drawing` (AUDIT, deep purge, empty / duplicate entities).
+3. `layer_standard`: check / apply a layer standard from CSV.
+4. `tag_areas` (room areas), hatch by picked point, hatch edits.
 5. `table_data`: CSV ↔ table.
-6. `title_blocks`: điền / đọc khung tên hàng loạt; `create_layout` từ file mẫu.
-7. Point cloud: crop / slice; `rectify_geometry` (nắn thẳng, vuông góc).
-8. `entity_data`: xdata / xrecord; lọc theo xdata trong `query_entities`.
-9. `coordinate_transform` (ma trận, Helmert), `survey_points`.
-10. `draw_grid` (lưới trục), dim_chain theo polyline, `text_tools`.
-11. `inspect_drawing_file` (đọc file đang đóng), publish cả thư mục, `export_pdf` ra PNG.
-12. `compare_drawings`, revision cloud.
-13. `solid_ops` (3D solid), đo khối lượng, view 3D.
+6. `title_blocks`: fill in / read title blocks in bulk; `create_layout` from a template file.
+7. Point clouds: crop / slice; `rectify_geometry` (straighten, square up).
+8. Filter `query_entities` by data stored with `entity_data`.
+9. `coordinate_transform` (matrix, Helmert), `survey_points`.
+10. `draw_grid` (grid lines), dim_chain along a polyline, `text_tools`.
+11. `inspect_drawing_file` (read a closed file), publish a whole folder, `export_pdf` to PNG.
+12. `compare_drawings`, revision clouds.
+13. `solid_ops` (3D solids), volumes, 3D views.
+
+## Version history
+
+| Version | Changes |
+|---|---|
+| 1.0.0 | The only release, version 1.0.0 for every T3Lab MCP (Revit, CAD, SketchUp, Archicad, Tekla); earlier history folded in. AutoCAD / Civil 3D 2022–2027 add-in (**T3Lab MCP** panel on the Add-ins tab), server `t3lab-cad-mcp`, several drawings at once (also opened in the background), fair queue (`autocad_busy`), Agent Cursors (RECENT 30 steps + FILES, scrolling), stdio bridge + CLI, `activity.jsonl` + T3Lab Agent Bar, MCP Settings. |
+
+## License
+
+© T3Lab
