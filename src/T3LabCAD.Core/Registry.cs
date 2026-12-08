@@ -70,6 +70,12 @@ namespace T3LabCAD.Core
         /// <summary>A Read tool that can also write a file (CSV export): not advertised as read-only.</summary>
         public bool WritesFiles;
         public ToolScope Scope;
+        /// <summary>
+        /// Review before apply (Preview.cs, docs/review-before-apply.md): dry_run=true runs the call in its transaction and aborts
+        /// it, returning the change list and a preview_token; preview_token=... applies exactly that preview, refused when the
+        /// drawing or the arguments changed. Only a Write that runs in the call's one transaction (Tx) can have it.
+        /// </summary>
+        public bool Preview;
     }
 
     /// <summary>Tool result rendered as an MCP image block plus a JSON text block.</summary>
@@ -115,7 +121,7 @@ namespace T3LabCAD.Core
 
         public static void Add(string name, string title, ToolKind kind, string description, string schema, ToolHandler handler,
             bool needsDocument = true, bool tx = true, bool destructive = false, bool background = false, bool duringCommand = false,
-            bool writesFiles = false, ToolScope scope = ToolScope.Any)
+            bool writesFiles = false, ToolScope scope = ToolScope.Any, bool preview = false)
         {
             _tools[name] = new ToolDef
             {
@@ -132,6 +138,8 @@ namespace T3LabCAD.Core
                 DuringCommand = duringCommand,
                 WritesFiles = writesFiles,
                 Scope = scope,
+                // only a write that runs in the call's own transaction can be previewed (aborted) and applied by token
+                Preview = preview && kind == ToolKind.Write && tx && !background,
             };
         }
 
@@ -148,13 +156,38 @@ namespace T3LabCAD.Core
         /// <summary>Tools that can work in another drawing advertise the pin (scripts/gen_tools_snapshot.py adds the same).</summary>
         public static bool TakesPin(ToolDef t) => t.NeedsDocument && t.Scope != ToolScope.Active;
 
-        /// <summary>A copy of the schema with the autocad_document property (the stored schema is shared, never changed).</summary>
-        static Dictionary<string, object> WithPin(ToolDef t)
+        /// <summary>The arguments of review before apply, added to every tool with Preview (scripts/gen_tools_snapshot.py adds the same).</summary>
+        public const string DryRunArg = "dry_run";
+        public const string PreviewTokenArg = "preview_token";
+
+        const string DryRunDescription =
+            "Preview only: run the call, change nothing (the transaction is aborted) and return changes [{id (handle), category, " +
+            "name, field, before, after}], warnings, errors and a preview_token";
+
+        const string PreviewTokenDescription =
+            "Apply exactly what a dry run previewed: the preview_token it returned, with the same arguments. Refused (stale_preview, " +
+            "nothing changed) when the drawing changed since the preview";
+
+        /// <summary>The tools that take dry_run + preview_token (health lists them; T3Lab Harness stages exactly these).</summary>
+        public static IEnumerable<string> PreviewTools => _tools.Values.Where(t => t.Preview).Select(t => t.Name);
+
+        /// <summary>
+        /// The schema as tools/list shows it: plus autocad_document for tools that take the pin, plus dry_run / preview_token for
+        /// Preview tools (their own dry_run, if any, is replaced). A copy: the stored schema is shared, never changed.
+        /// </summary>
+        static Dictionary<string, object> Advertised(ToolDef t)
         {
+            if (!TakesPin(t) && !t.Preview) return t.Schema;
             var copy = new Dictionary<string, object>(t.Schema);
             var props = t.Schema.TryGetValue("properties", out object p) && p is Dictionary<string, object> d
                 ? new Dictionary<string, object>(d) : new Dictionary<string, object>();
-            props[DocumentPin] = new Dictionary<string, object> { ["type"] = "string", ["description"] = t.Scope == ToolScope.Open ? PinOpen : PinAny };
+            if (t.Preview)
+            {
+                props[DryRunArg] = new Dictionary<string, object> { ["type"] = "boolean", ["description"] = DryRunDescription };
+                props[PreviewTokenArg] = new Dictionary<string, object> { ["type"] = "string", ["description"] = PreviewTokenDescription };
+            }
+            if (TakesPin(t))
+                props[DocumentPin] = new Dictionary<string, object> { ["type"] = "string", ["description"] = t.Scope == ToolScope.Open ? PinOpen : PinAny };
             copy["properties"] = props;
             return copy;
         }
@@ -168,7 +201,7 @@ namespace T3LabCAD.Core
                 ["name"] = t.Name,
                 ["title"] = t.Title,
                 ["description"] = t.Description,
-                ["inputSchema"] = TakesPin(t) ? WithPin(t) : t.Schema,
+                ["inputSchema"] = Advertised(t),
                 ["annotations"] = new Dictionary<string, object>
                 {
                     ["title"] = t.Title,

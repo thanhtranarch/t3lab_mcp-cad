@@ -132,7 +132,7 @@ Xuất file:
 | "Attach file nền kiến trúc làm xref" | `attach_xref relative_path=true` |
 | "Tính tổng diện tích hatch trên layer A-SAN, đổi ra m²" | `quantity_takeoff layers=["A-SAN"] types=["HATCH"] area_factor=0.000001` |
 | "Xuất danh sách cửa và thuộc tính ra Excel" | `extract_block_data block_names=["DOOR*"] csv_path=...` |
-| "Đổi mọi chữ 'P.KHÁCH' thành 'PHÒNG KHÁCH'" | `replace_text dry_run=true` (xem trước) → `replace_text` |
+| "Đổi mọi chữ 'P.KHÁCH' thành 'PHÒNG KHÁCH'" | `replace_text dry_run=true` (xem trước, trả về `preview_token`) → `replace_text preview_token=…` |
 | "Offset đường bao này 200 ra phía ngoài" | `edit_geometry operation=offset distance=200 side_point=...` |
 | "Lấy khung tên mới từ file mẫu, cập nhật mọi bản" | `import_from_drawing kind=block replace=true` → `sync_block_attributes` |
 | "Khoá viewport, freeze layer nội thất trong viewport đó" | `set_viewport locked=true freeze_layers=["I-*"]` |
@@ -156,6 +156,10 @@ Cùng nút, thứ tự, icon (T3 Space Line của t3lab-revit-api, theo `COLORTH
 | **Agent Cursors** | `T3CURSORS` | Bật/tắt bảng theo dõi AI (server đang tắt thì bật luôn server) |
 | **Connect AI** | `T3MCPCONNECT` | Thêm AutoCAD vào mọi AI app trên máy (Claude Desktop, Claude Code, Codex, Cursor, VS Code, Gemini CLI, Windsurf, Antigravity), hoặc chọn *Check* để chỉ kiểm tra. Chạy `register_mcp.py` (giống của Revit) trong một cửa sổ console |
 | **Status** · **Settings** · **Reload** | `T3MCPSTATUS` · `T3MCPSETTINGS` · `T3MCPRELOAD` | Port, tool, số lần gọi, hàng đợi, Agent Cursors, log · [MCP Settings](#mcp-settings) · nạp lại `T3LabCAD.Core.dll` sau khi cập nhật |
+
+## Xem trước rồi mới áp dụng (`dry_run` → `preview_token`)
+
+14 tool ghi (`add_entities`, `update_entities`, `delete_entities`, `transform_entities`, `explode_entities`, `create_block`, `edit_geometry`, `replace_text`, `sync_block_attributes`, `set_layer`, `delete_layer`, `set_group`, `entity_data`, `purge`) nhận `dry_run=true`: add-in chạy thật trong transaction của lời gọi, đọc đối tượng tạo / sửa / xoá, rồi **huỷ (abort)** transaction, nên bản vẽ không đổi. Kết quả có `changes` (mỗi dòng: `id` = handle, `field`, `before`, `after`), `warnings`, `errors`, `can_apply` và `preview_token`. Gọi lại đúng tool, đúng tham số với `preview_token` thì áp dụng đúng thay đổi đó, một lần, trong 15 phút, thành 1 bước Undo, kèm `verify` (đọc lại từng dòng). Bản vẽ hay tham số đổi từ lúc xem trước thì bị từ chối `stale_preview` (không chạy gì). Tool ghi khác nhận `dry_run` / `preview_token` thì trả `dry_run_unsupported`. Bridge chỉ gửi hai tham số này tới add-in có `"dry_run"` trong `capabilities` của `health`. Chi tiết: [docs/review-before-apply.md](docs/review-before-apply.md).
 
 ## Agent Cursors — xem AI đang làm gì
 
@@ -259,7 +263,7 @@ MCP Control › Connect của T3Lab (t3lab-revit-api) cài **chính gói này** 
 
 ## An toàn
 
-- Server chỉ nghe `127.0.0.1`.
+- Server chỉ nghe `127.0.0.1`, và từ bản này cần token (wire protocol 1): add-in ghi token ngẫu nhiên vào `%APPDATA%\T3LabCAD\auth_token` khi start, mọi request phải mang `"auth"`; thiếu token thì `health` chỉ trả bản rút gọn (`authorized: false`) và mọi method khác bị từ chối (`-32001`, `unauthorized`). Bridge và T3Lab Harness tự đọc file này.
 - `run_command` từ chối AutoLISP (`(`, `!`) và các lệnh nạp / chạy code hoặc mở chương trình khác (SHELL, NETLOAD, APPLOAD, SCRIPT, VBARUN...).
 - Tool ghi bị từ chối khi người dùng đang ở giữa một lệnh.
 - `close_document` không đóng bản vẽ chưa lưu trừ khi `save=true` hoặc `discard_changes=true`; `rename_document` cũng vậy (`save_changes=true`).
@@ -269,7 +273,7 @@ MCP Control › Connect của T3Lab (t3lab-revit-api) cài **chính gói này** 
 - `export_entities` không ghi đè file có sẵn trừ khi `overwrite=true`, không ghi vào bản vẽ đang mở.
 - `space: "block:TÊN"` không sửa xref, layout hay block ẩn danh (dynamic block / dim); sửa block thì mọi insert của nó đổi theo.
 - Array tối đa 5 000 bản sao / lần.
-- `replace_text` bỏ qua đối tượng trên layer bị khoá (có đếm); MTEXT có định dạng cắt ngang chữ cần tìm thì chỉ báo, không sửa. `dry_run=true` để xem trước.
+- `replace_text` bỏ qua đối tượng trên layer bị khoá (có đếm); MTEXT có định dạng cắt ngang chữ cần tìm thì chỉ báo, không sửa. `dry_run=true` để xem trước (rồi `preview_token` để áp dụng đúng bản xem trước).
 - `sync_block_attributes` giữ giá trị attribute; vị trí / kiểu chữ theo định nghĩa block, trừ khi `keep_positions=true`. Attribute không còn trong định nghĩa bị xoá (`remove_extra=false` để giữ).
 - `import_from_drawing replace=true` định nghĩa lại block / layer / style đã có (đánh dấu destructive), mọi insert của block bị thay đổi theo.
 - `quantity_takeoff` / `extract_block_data` ghi đè file CSV cũ (báo lỗi nếu file đang mở trong Excel).
@@ -309,6 +313,8 @@ Agent Cursors (`src/T3LabCAD.Core/`): `AgentCursors.cs` (theo dõi bước, tên
 
 Hàng đợi (`src/T3LabCAD.Core/Conductor.cs`): một slot AutoCAD cho mọi AI app, không dùng AutoCAD API, test riêng không cần AutoCAD: `dotnet run --project tests/conductor_test`.
 
+Xem trước rồi mới áp dụng: `Preview.cs` (dry run / apply / verify, phần dùng AutoCAD API), `PreviewTokens.cs` (hash tham số, bộ đếm thay đổi, token; cùng mã với T3Lab Revit MCP) và `Auth.cs` (token của wire protocol 1). Phần không dùng AutoCAD API test bằng `dotnet run --project tests/preview_test`. Tool mới muốn có xem trước: `preview: true` trong `Registry.Add` (chỉ tool `Write` chạy trong một transaction, `tx` mặc định).
+
 Dùng chung (`src/T3LabCAD.Core/`): `Acad.cs` (space, layer, màu...), `Describe.cs` (entity → JSON), `Metrics.cs` (length / area), `Csv.cs` (CSV UTF-8 cho Excel).
 
 Thêm tool: tạo method trong một file trên và `Registry.Add(...)` trong `Register()` (schema viết bằng helper `Sch`); file mới thì thêm `XxxTools.Register()` vào `Registry.Build()`. Chọn `ToolKind`:
@@ -317,6 +323,7 @@ Thêm tool: tạo method trong một file trên và `Registry.Add(...)` trong `R
 - `App` — mở/đóng/chuyển bản vẽ, chạy trong application context của AutoCAD (`ExecuteInApplicationContext`). Lưu ý: code chạy ở document context mà đổi bản vẽ active sẽ bị treo tới khi bản vẽ cũ được active lại.
 - `background: true` — chạy trên luồng socket, tự gọi `Entry.Main.Run` khi cần AutoCAD (`run_command`, `list_drawing_files`).
 - `writesFiles: true` — tool `Read` có thể ghi file (CSV): không khai báo là read-only với Claude.
+- `preview: true` — tool `Write` có `dry_run` / `preview_token` (xem trước rồi mới áp dụng); chỉ khi mọi thay đổi nằm trong transaction của lời gọi (không gửi lệnh, không ghi file, không đổi system variable).
 
 `bridge/tools_snapshot.json` là danh sách tool gửi cho Claude khi AutoCAD chưa mở. Sau khi thêm/sửa tool, tạo lại từ mã nguồn (không cần AutoCAD; CI kiểm tra bằng `--check`). Script đọc trực tiếp các lời gọi `Registry.Add` nên mô tả tool phải là chuỗi literal nối bằng `+`, hằng `const string` hoặc `static readonly string[]`, không dùng `$"..."`:
 

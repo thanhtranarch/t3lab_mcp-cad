@@ -29,6 +29,8 @@ jobs:
           done
       - name: Fair call queue test (Conductor.cs, no host needed)
         run: dotnet run --project tests/conductor_test -nologo
+      - name: Review before apply + auth token test (PreviewTokens.cs, Auth.cs, no host needed)
+        run: dotnet run --project tests/preview_test -nologo
       - name: Connect AI script test (register_mcp.py, fake home)
         run: python3 -I tests/test_register.py
       - name: MCP Settings

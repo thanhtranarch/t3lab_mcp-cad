@@ -10,7 +10,11 @@ using AcRx = Autodesk.AutoCAD.Runtime;
 
 namespace T3LabCAD.Core
 {
-    /// <summary>Handles one request line from the bridge. Methods: health, tools/list, tools/call.</summary>
+    /// <summary>
+    /// Handles one request line from the bridge or T3Lab Harness. Methods: health, tools/list, tools/call.
+    /// Wire protocol 1 (Auth.cs): the line carries the token as "auth"; without it health answers a short record and the
+    /// other methods are refused (-32001, error_code unauthorized) before anything runs.
+    /// </summary>
     internal static class Rpc
     {
         public static string Handle(string line)
@@ -23,14 +27,19 @@ namespace T3LabCAD.Core
             request.TryGetValue("id", out object id);
             string method = Convert.ToString(request["method"]);
             request.TryGetValue("params", out object rawParams);
+            request.TryGetValue("auth", out object auth);
+            bool authorized = Auth.Check(auth);
             var p = new Args(rawParams);
 
+            if (!authorized && method != "health")
+                return Error(id, Auth.UnauthorizedCode,
+                    "Missing or wrong auth token: send the token from %APPDATA%\\T3LabCAD\\auth_token as \"auth\". Nothing was run.", "unauthorized");
             try
             {
                 object result;
                 switch (method)
                 {
-                    case "health": result = Health(); break;
+                    case "health": result = authorized ? Health() : ShortHealth(); break;
                     case "tools/list": result = Registry.ListJson(); break;
                     case "tools/call":
                         result = CallTool(p.ReqStr("name"), new Args(p.Raw("arguments")), AgentCursors.ClientKey(p.Raw("client")),
@@ -47,12 +56,24 @@ namespace T3LabCAD.Core
             }
         }
 
-        static string Error(object id, int code, string message) =>
-            Json.Write(new Dictionary<string, object>
-            {
-                ["id"] = id,
-                ["error"] = new Dictionary<string, object> { ["code"] = code, ["message"] = message },
-            });
+        static string Error(object id, int code, string message, string errorCode = null)
+        {
+            var error = new Dictionary<string, object> { ["code"] = code, ["message"] = message };
+            if (errorCode != null) error["error_code"] = errorCode;
+            return Json.Write(new Dictionary<string, object> { ["id"] = id, ["error"] = error });
+        }
+
+        /// <summary>health without the right token: enough to find this add-in and see that it wants the token, nothing more.</summary>
+        static object ShortHealth() => new Dictionary<string, object>
+        {
+            ["app"] = "T3LabCAD",
+            ["version"] = Entry.Version,
+            ["pid"] = Process.GetCurrentProcess().Id,
+            ["port"] = Entry.Port,
+            ["protocol"] = Auth.Protocol,
+            ["auth_required"] = true,
+            ["authorized"] = false,
+        };
 
         /// <summary>Answered on the socket thread (never waits for AutoCAD), so the bridge can probe busy instances.</summary>
         static object Health() => new Dictionary<string, object>
@@ -65,6 +86,17 @@ namespace T3LabCAD.Core
             ["active_document"] = Entry.ActiveDocument,
             ["calls"] = Interlocked.Read(ref Entry.CallCount),
             ["queue"] = QueueStatus(),
+            ["protocol"] = Auth.Protocol,
+            ["auth_required"] = true,
+            ["authorized"] = true,
+            // optional features: "dry_run" = review before apply on the tools listed here (docs/review-before-apply.md)
+            ["capabilities"] = new List<object> { Preview.Capability },
+            ["preview"] = new Dictionary<string, object>
+            {
+                ["token_ttl_s"] = (int)Preview.Tokens.Ttl.TotalSeconds,
+                ["fidelity"] = Preview.Fidelity,
+                ["tools"] = Registry.PreviewTools.Cast<object>().ToList(),
+            },
         };
 
         /// <summary>Conductor status with display names ("Claude Code"), never the bridge session ids.</summary>
@@ -84,6 +116,8 @@ namespace T3LabCAD.Core
         {
             ToolDef def = Registry.Get(name);
             if (def == null) return ErrorResult($"Unknown tool '{name}'.");
+            object unsupported = PreviewUnsupported(def, args);
+            if (unsupported != null) return unsupported;
             Interlocked.Increment(ref Entry.CallCount);
             var sw = Stopwatch.StartNew();
             string outcome = "ok";
@@ -106,7 +140,8 @@ namespace T3LabCAD.Core
                     refused = true;
                     throw new ToolError(AgentCursors.PausedMessage);
                 }
-                bool capture = step != null && AgentCursors.Captures(def);
+                // a dry run is aborted: nothing to show on the drawing
+                bool capture = step != null && AgentCursors.Captures(def) && !Preview.IsDryRun(def, args);
                 if (def.Name != AgentCursors.NarrateTool && !def.DuringCommand)
                 {
                     ticket = Entry.Queue.Enter(client, name, lane, deadlineMs, (ahead, running) => AgentCursors.Queued(step, ahead, running));
@@ -170,6 +205,21 @@ namespace T3LabCAD.Core
                 error = na.Message;
                 return Coded("needs_active_document", na.Message, true,
                     "Call again without autocad_document, after activate_document (or open_document without background) makes that drawing active.");
+            }
+            catch (StalePreviewException sp)
+            {
+                outcome = "stale preview: " + PreviewTokens.Reason(sp.Why);
+                error = sp.Message;
+                return Coded("stale_preview", sp.Message, true,
+                    "Call the tool again with dry_run=true, show the new changes, then apply with the new preview_token.", 0,
+                    new Dictionary<string, object> { ["reason"] = PreviewTokens.Reason(sp.Why) });
+            }
+            catch (PreviewUnsupportedException pu)
+            {
+                outcome = "dry run unsupported";
+                error = pu.Message;
+                return Coded("dry_run_unsupported", pu.Message, false,
+                    "Call it without dry_run / preview_token after the user agreed to the change.");
             }
             catch (ToolError te) when (refused)
             {
@@ -238,8 +288,25 @@ namespace T3LabCAD.Core
             return ErrorResult(Json.Write(d));
         }
 
+        /// <summary>
+        /// dry_run / preview_token sent to a write tool that has no review before apply: refused before anything runs, so a client
+        /// that meant "preview" never changes the drawing by mistake. Read tools ignore them.
+        /// </summary>
+        static object PreviewUnsupported(ToolDef def, Args args)
+        {
+            if (def.Preview || def.Kind == ToolKind.Read) return null;
+            bool ownDryRun = def.Schema.TryGetValue("properties", out object p) && p is Dictionary<string, object> props && props.ContainsKey(Registry.DryRunArg);
+            bool dry;
+            try { dry = args.Bool(Registry.DryRunArg, false); }
+            catch (ToolError) { dry = true; }
+            if (!args.Has(Registry.PreviewTokenArg) && (ownDryRun || !dry)) return null;
+            return Coded("dry_run_unsupported",
+                $"{def.Name} has no review before apply ({(args.Has(Registry.PreviewTokenArg) ? "preview_token" : "dry_run")} is not one of its arguments). Nothing was run.",
+                false, "Call it without dry_run / preview_token after the user agreed to the change.");
+        }
+
         /// <summary>A refusal an agent can act on: {error_code, message, retryable, nothing_ran, hint}.</summary>
-        static object Coded(string code, string message, bool retryable, string hint, int retryAfterS = 0)
+        static object Coded(string code, string message, bool retryable, string hint, int retryAfterS = 0, Dictionary<string, object> extra = null)
         {
             var d = new Dictionary<string, object>
             {
@@ -250,6 +317,7 @@ namespace T3LabCAD.Core
                 ["hint"] = hint,
             };
             if (retryAfterS > 0) d["retry_after_s"] = retryAfterS;
+            if (extra != null) foreach (KeyValuePair<string, object> kv in extra) d[kv.Key] = kv.Value;
             return ErrorResult(Json.Write(d));
         }
 
@@ -310,6 +378,16 @@ namespace T3LabCAD.Core
 
         static object Execute(ToolDef def, Args args, string pinned, AgentStep step, bool capture)
         {
+            // review before apply: the switches are the add-in's, never the tool's (dry_run wins over preview_token)
+            bool dryRun = def.Preview && args.Bool(Registry.DryRunArg, false);
+            string token = def.Preview ? args.Take(Registry.PreviewTokenArg) : null;
+            if (dryRun)
+            {
+                string why = Preview.Unsupported(def, args);
+                if (why != null) throw new PreviewUnsupportedException($"{def.Name} cannot be previewed with these arguments: {why}. Nothing was run.");
+                token = null;
+            }
+            if (def.Preview) args.Take(Registry.DryRunArg);
             Target t = Resolve(pinned);
             if (t != null && !t.Active)
             {
@@ -349,20 +427,19 @@ namespace T3LabCAD.Core
                 object result;
                 if (def.Tx && ctx.Db != null)
                 {
-                    using (var tr = ctx.Db.TransactionManager.StartTransaction())
-                    {
-                        ctx.Tr = tr;
-                        result = def.Handler(ctx, args);
-                        if (def.Kind == ToolKind.Write && !ctx.NeedsRegen) ctx.NeedsRegen = Acad.AnyInBlockDefinition(ctx.Db, tr, args);
-                        tr.Commit();
-                    }
+                    string key = Preview.DocKey(t.FilePath, t.Name);
+                    string hash = def.Preview ? ArgsHash.Of(args.ToDictionary()) : null;
+                    if (dryRun) result = Preview.DryRun(ctx, def, args, hash, key, System.IO.Path.GetFileName(t.Name));
+                    else if (token != null) result = Preview.Apply(ctx, def, token, hash, key, onCommit => InTransaction(ctx, def, args, onCommit));
+                    else result = InTransaction(ctx, def, args, null);
                 }
                 else
                 {
+                    if (dryRun || token != null) throw new ToolError("No drawing to preview or apply in. Nothing was run.");
                     result = def.Handler(ctx, args);
                 }
 
-                if (def.Kind == ToolKind.Write)
+                if (def.Kind == ToolKind.Write && !dryRun)
                 {
                     if (t?.Hidden != null) t.Hidden.Modified = true;
                     else if (doc != null && t.Active)
@@ -385,6 +462,20 @@ namespace T3LabCAD.Core
                 watch?.Dispose();
                 if (swap) HostApplicationServices.WorkingDatabase = working;
                 docLock?.Dispose();
+            }
+        }
+
+        /// <summary>The call in one top-level transaction, committed when the handler returns (aborted if it throws).</summary>
+        static object InTransaction(ToolContext ctx, ToolDef def, Args args, Action<Transaction> onCommit)
+        {
+            using (var tr = ctx.Db.TransactionManager.StartTransaction())
+            {
+                ctx.Tr = tr;
+                object result = def.Handler(ctx, args);
+                if (def.Kind == ToolKind.Write && !ctx.NeedsRegen) ctx.NeedsRegen = Acad.AnyInBlockDefinition(ctx.Db, tr, args);
+                onCommit?.Invoke(tr);
+                tr.Commit();
+                return result;
             }
         }
 

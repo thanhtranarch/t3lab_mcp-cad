@@ -7,6 +7,7 @@ The snapshot is what the bridge lists while AutoCAD is not running. It must equa
 returns for tools/list, so this script evaluates the same expressions the C# code builds: string
 literals joined with +, the Sch schema helpers (Obj, ObjR, P, Str, ...), const strings and
 static readonly string[] fields. Tools are emitted in Registry.Build() order. Standard library only.
+A tool registered with preview: true lists dry_run and preview_token (review before apply, Registry.Advertised).
 """
 import glob
 import json
@@ -244,7 +245,13 @@ def tools():
             named = dict(a for a in args if isinstance(a, tuple))
             name, title, kind, description, schema = positional[:5]
             input_schema = json.loads(schema.replace("'", '"'))
-            # = Registry.TakesPin / WithPin: tools that can work in another drawing advertise the document pin
+            # = Registry.Add / Advertised: review before apply (a write in the call's one transaction) adds dry_run + preview_token
+            if (named.get("preview", False) is True and kind == "ToolKind.Write" and named.get("tx", True) is not False
+                    and named.get("background", False) is not True):
+                props = input_schema.setdefault("properties", {})
+                props[names["DryRunArg"]] = {"type": "boolean", "description": names["DryRunDescription"]}
+                props[names["PreviewTokenArg"]] = {"type": "string", "description": names["PreviewTokenDescription"]}
+            # = Registry.TakesPin / Advertised: tools that can work in another drawing advertise the document pin
             scope = named.get("scope", "ToolScope.Any")
             if named.get("needsDocument", True) is not False and scope != "ToolScope.Active":
                 text = names["PinOpen"] if scope == "ToolScope.Open" else names["PinAny"]

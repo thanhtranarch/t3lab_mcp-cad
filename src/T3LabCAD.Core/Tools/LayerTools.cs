@@ -32,12 +32,12 @@ namespace T3LabCAD.Core
                     P("plot", Bool("Layer plots")),
                     P("description", Str("Layer description")),
                     P("make_current", Bool("Make it the current layer"))),
-                SetLayer);
+                SetLayer, preview: true);
 
             Registry.Add("delete_layer", "Delete layer", ToolKind.Write,
                 "Delete an unused layer. With merge_into, first moves every entity on it (including inside block definitions) to that layer.",
                 ObjR("name", P("name", Str("Layer to delete")), P("merge_into", Str("Layer that receives its entities"))),
-                DeleteLayer, destructive: true);
+                DeleteLayer, destructive: true, preview: true);
         }
 
         internal static object ListLayers(ToolContext c, Args a)

@@ -33,7 +33,7 @@ namespace T3LabCAD.Core
                     P("include_blocks", Bool("Also change text inside block definitions (default false)")),
                     P("dry_run", Bool("Count and show samples only (default false)")),
                     P("limit", Int("Max samples returned (default 50)"))),
-                ReplaceText);
+                ReplaceText, preview: true);
 
             Registry.Add("edit_geometry", "Edit geometry", ToolKind.Write,
                 "Geometry edits in the XY plane (WCS). offset {handles (curves), distance, side_point (which side) or both=true}; " +
@@ -60,7 +60,7 @@ namespace T3LabCAD.Core
                     P("pick_points", Pts("trim: one point per handle")),
                     P("end", Enum("extend: which end (default auto)", "start", "end", "both", "auto")),
                     P("layer", Str("Layer for the new entities of offset / join / boundary (default: as the source / current layer)"))),
-                EditGeometry);
+                EditGeometry, preview: true);
 
             Registry.Add("sync_block_attributes", "Sync block attributes", ToolKind.Write,
                 "Like ATTSYNC: make every insert of the blocks match the block definition attributes. Missing attributes are added " +
@@ -70,7 +70,7 @@ namespace T3LabCAD.Core
                     P("names", Strs("Block names, wildcards allowed")),
                     P("keep_positions", Bool("Keep the position and look of existing attributes (default false)")),
                     P("remove_extra", Bool("Remove attributes whose tag is not in the definition (default true)"))),
-                SyncAttributes);
+                SyncAttributes, preview: true);
         }
 
         // ---------------------------------------------------------------- replace_text
