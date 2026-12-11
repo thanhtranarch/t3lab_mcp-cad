@@ -26,7 +26,7 @@ AI app ──stdio MCP──> bridge.py (%APPDATA%\T3LabCAD) ──TCP 127.0.0.1
 | Units | drawing units; entities by handle |
 | Tools | 70 (68 in AutoCAD, 2 in the bridge) |
 
-Part of the T3Lab MCP family. All five share one bridge design, MCP Settings, the T3Lab Agent Bar and version 1.0.0:
+Part of the T3Lab MCP family. All five share one bridge design, MCP Settings, the T3Lab Agent Bar and version 1.1.0:
 
 | App | Repository | How it reaches the app |
 |---|---|---|
@@ -75,7 +75,7 @@ The script:
 Then **restart Claude Desktop**. In AutoCAD type `T3MCPSTATUS` (or press **Status**) to check; the same lines as the Status of T3Lab Revit MCP:
 
 ```
-T3Lab CAD MCP v1.0.0: listening on 127.0.0.1:48900
+T3Lab CAD MCP v1.1.0: listening on 127.0.0.1:48900
 68 tools · 0 calls · last: none
 Queue: free
 Agent Cursors: off
@@ -452,7 +452,7 @@ python -I tests/smoke_live.py          # needs a running AutoCAD (Windows)
 
 Release: `.github/workflows/release.yml` builds the three series on Ubuntu, runs `python scripts/package.py` and uploads
 `T3LabCAD.zip` to the GitHub release `v<Version>` (`src/Directory.Build.props`) on every merge to `main`, on a `v*` tag, or with
-**Run workflow**. The same version replaces the zip; a new release needs a new `<Version>` (`src/Directory.Build.props`,
+**Run workflow**. A push leaves a version that is already published as it is (only **Run workflow** replaces its zip); a new release needs a new `<Version>` (`src/Directory.Build.props`,
 `AppVersion` in `bundle/PackageContents.xml` and `Entry.Version`). MCP Control in T3Lab downloads
 `releases/latest/download/T3LabCAD.zip`.
 
@@ -492,7 +492,8 @@ Planned (not done yet), in order:
 
 | Version | Changes |
 |---|---|
-| 1.0.0 | The only release, version 1.0.0 for every T3Lab MCP (Revit, CAD, SketchUp, Archicad, Tekla); earlier history folded in. AutoCAD / Civil 3D 2022–2027 add-in (**T3Lab MCP** panel on the Add-ins tab), server `t3lab-cad-mcp`, several drawings at once (also opened in the background), fair queue (`autocad_busy`), Agent Cursors (RECENT 30 steps + FILES, scrolling), stdio bridge + CLI, `activity.jsonl` + T3Lab Agent Bar, MCP Settings. |
+| 1.1.0 | Default tier `trusted`: `run_command` now needs tier `experimental` (a tier already saved in MCP Settings is kept). Wire protocol 1 (auth token) and review before apply (`dry_run` / `preview_token`). Release workflow: a push to `main` no longer replaces the files of a version that is already published (run the workflow by hand for that). |
+| 1.0.0 | First release, version 1.0.0 for every T3Lab MCP (Revit, CAD, SketchUp, Archicad, Tekla); earlier history folded in. AutoCAD / Civil 3D 2022–2027 add-in (**T3Lab MCP** panel on the Add-ins tab), server `t3lab-cad-mcp`, several drawings at once (also opened in the background), fair queue (`autocad_busy`), Agent Cursors (RECENT 30 steps + FILES, scrolling), stdio bridge + CLI, `activity.jsonl` + T3Lab Agent Bar, MCP Settings. |
 
 ## License
 
