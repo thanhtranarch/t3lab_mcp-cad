@@ -87,7 +87,7 @@ def main():
     env = dict(os.environ, T3LABCAD_PORT_RANGE="49900-49902", APPDATA=appdata, T3LAB_TIER="read", T3LAB_DENY="get_status", T3LAB_AGENT="pyrevit")
 
     # 1. no AutoCAD
-    c = Client(env)
+    c = Client(env, "--tier=experimental")
     r = c.request("initialize", {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "smoke", "version": "0"}})
     check("initialize", r["result"]["serverInfo"]["name"] == "t3lab-cad-mcp" and r["result"]["protocolVersion"] == "2025-06-18", r)
     c.notify("notifications/initialized")
@@ -126,7 +126,7 @@ def main():
         r = c.request("tools/call", {"name": "busy", "arguments": {}})["result"]
         body = json.loads(r["content"][0]["text"])
         check("autocad_busy passthrough", r.get("isError") and body["error_code"] == "autocad_busy" and body["nothing_ran"], r)
-        check("experimental tool listed by default, T3LAB_* of T3Lab pyRevit ignored", "run_command" in tools and "get_status" in tools, tools)
+        check("default tier trusted: write tools listed, run_command hidden, T3LAB_* of T3Lab pyRevit ignored", "update_entities" in tools and "run_command" not in tools and "get_status" in tools, tools)
         r = c.request("tools/call", {"name": "get_status", "arguments": {"big": 200000}})["result"]
         check("large result capped", "[truncated" in r["content"][0]["text"] and len(r["content"][0]["text"]) < 100000)
         r = c.request("tools/call", {"name": "list_autocad_instances", "arguments": {}})["result"]

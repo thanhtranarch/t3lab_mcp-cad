@@ -316,7 +316,7 @@ Add these to the `args` of `t3lab-cad-mcp` in an AI app's config, or set the var
 
 | Option | Variable | What it does |
 |---|---|---|
-| `--tier=read` · `trusted` · `experimental` | `T3LABCAD_TIER` | `read`: read tools only · `trusted`: also tools that change the model or write files · `experimental` (default): also `run_command`. A tool above the tier is hidden and refused (`tier_denied`) before it reaches AutoCAD |
+| `--tier=read` · `trusted` · `experimental` | `T3LABCAD_TIER` | `read`: read tools only · `trusted` (default): also tools that change the model or write files · `experimental`: also `run_command`. A tool above the tier is hidden and refused (`tier_denied`) before it reaches AutoCAD |
 | `--deny=a,b` | `T3LABCAD_DENY` | Turn some tools off for this AI app (`tool_denied`) |
 | `--agent=<name>` | `T3LABCAD_AGENT` | Name shown on Agent Cursors and the Agent Bar (default: the AI app's name) |
 | `--lane=person` · `task` · `auto` | `T3LABCAD_LANE` | Queue order (autonomous bots: `auto`). Order only, no rights |
