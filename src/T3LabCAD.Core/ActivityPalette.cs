@@ -440,7 +440,7 @@ namespace T3LabCAD.Core
             string state = T3Style.Overall(_model.Paused, working, waiting, thinking);
             Color sc = C(_model.Paused || (!working && waiting) ? _p.Warn : working || thinking ? _p.Info : _p.Muted);
             int rowH = Math.Max(_hBold, _hSmall + S(4)), dot = S(8);
-            g.FillEllipse(B(_p.Accent), x, y + (rowH - dot) / 2f, dot, dot);
+            g.FillEllipse(B(T3Style.Signal), x, y + (rowH - dot) / 2f, dot, dot);
             int cw = TextWidth(g, state, _small) + S(14), ch = _hSmall + S(4);
             Draw(g, T3Style.AgentsSummary(all.Count), _bold, C(_p.Text), x + dot + S(6), y, w - dot - S(12) - cw, rowH);
             Chip(g, state, Color.FromArgb(48, sc), sc, x + w - cw, y + (rowH - ch) / 2, cw, ch);

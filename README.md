@@ -141,6 +141,10 @@ A small window, the same file in all five T3Lab MCPs (`bridge/t3lab_mcp_settings
 
 Saved in `%APPDATA%\T3LabCAD\settings.json`. Every AI app that uses AutoCAD applies it from its next call: no restart. A `--tier` / `--deny` flag or a `T3LABCAD_*` variable in one AI app's config still wins for that app. No MCP tool can change these settings, only you: the window, or `bridge.py settings set tier=read deny=a,b queue_wait_s=60 audit=off`. The embeddable Python has no tkinter: there the window opens `settings.json` in Notepad instead.
 
+**Theme** (Settings tab; the T3Lab Agent Bar uses it too): *Auto* follows AutoCAD's theme (`COLORTHEME`, followed when you change it), and Night while AutoCAD is closed; *Night* or *Paper* picks one (`bridge.py settings set theme=paper`). The colours are T3 Lattice, the design system of T3Lab Harness. On the cursors, orange marks an AI app from outside T3Lab and cyan marks T3Lab Harness; two agents at once never share a colour.
+
+**Windows on ARM**: the add-in is x64, as AutoCAD is: Windows runs both under emulation. The bridge, MCP Settings and the Agent Bar run on the Python 3 you install, ARM64 included.
+
 ## Agent Cursors and the T3Lab Agent Bar
 
 The same as Agent Cursors of T3Lab Revit MCP (layout, words, colours, buttons): which AI app works in AutoCAD, what it
