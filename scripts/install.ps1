@@ -16,7 +16,7 @@
 #>
 param(
     [string[]]$Series = @("R24", "R25", "R26"),   # R24 = 2022-2024, R25 = 2025-2026, R26 = 2027
-    [string]$AcadDir = "",                         # ignored since 1.1.0 (NuGet AutoCAD.NET)
+    [string]$AcadDir = "",                         # ignored (NuGet AutoCAD.NET since before the 1.0.0 fold)
     [string]$Python = "",
     [switch]$SkipBuild,
     [switch]$NoClaudeConfig,
@@ -71,7 +71,7 @@ foreach ($s in $Series) {
         }
     }
 }
-# Before 1.1.0 the DLLs sat directly in Contents\ (AutoCAD 2021-2024 only).
+# Add-ins from before the 1.0.0 fold had the DLLs directly in Contents\ (AutoCAD 2021-2024 only).
 foreach ($old in "T3LabCAD.Core.dll", "T3LabCAD.Core.pdb", "T3LabCAD.Loader.dll", "T3LabCAD.Loader.pdb") {
     $path = Join-Path $bundle "Contents\$old"
     if (Test-Path $path) { Remove-Item $path -Force -ErrorAction SilentlyContinue }
