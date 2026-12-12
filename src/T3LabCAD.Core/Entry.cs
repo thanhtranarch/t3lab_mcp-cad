@@ -57,7 +57,23 @@ namespace T3LabCAD.Core
             AcApp.DocumentManager.DocumentDestroyed += OnDocumentDestroyed;
             AcApp.DocumentManager.DocumentToBeDestroyed += OnDocumentToBeDestroyed;
             AgentCursors.Load();
+            WriteTheme();
+            AcApp.SystemVariableChanged += OnSystemVariableChanged;
             Log.Info($"started v{Version} on 127.0.0.1:{server.Port}, {Registry.Count} tools, pid {Process.GetCurrentProcess().Id}");
+        }
+
+        /// <summary>AutoCAD's theme (COLORTHEME 0 = dark) for MCP Settings and the Agent Bar, whose theme auto follows it.</summary>
+        static void WriteTheme()
+        {
+            bool dark;
+            try { dark = Convert.ToInt32(AcApp.GetSystemVariable("COLORTHEME")) == 0; }
+            catch (Exception) { return; }
+            T3Style.WriteHostTheme(Log.DataDir, dark);
+        }
+
+        static void OnSystemVariableChanged(object sender, SystemVariableChangedEventArgs e)
+        {
+            if (string.Equals(e.Name, "COLORTHEME", StringComparison.OrdinalIgnoreCase)) WriteTheme();
         }
 
         public static void Stop()
@@ -66,6 +82,8 @@ namespace T3LabCAD.Core
             AcApp.DocumentManager.DocumentActivated -= OnDocumentActivated;
             AcApp.DocumentManager.DocumentDestroyed -= OnDocumentDestroyed;
             AcApp.DocumentManager.DocumentToBeDestroyed -= OnDocumentToBeDestroyed;
+            AcApp.SystemVariableChanged -= OnSystemVariableChanged;
+            T3Style.WriteHostTheme(Log.DataDir, null);   // AutoCAD is closing: no theme to follow
             try { Preview.StopAll(); }
             catch (Exception ex) { Log.Error("preview: " + ex.Message); }
             try { AgentCursors.Shutdown(); }
