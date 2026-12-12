@@ -86,6 +86,7 @@ Copy-Item "$root\bridge\t3lab_agent_bar.py" "$data\t3lab_agent_bar.py" -Force   
 Copy-Item "$root\bridge\t3lab_mcp_settings.py" "$data\t3lab_mcp_settings.py" -Force   # MCP Settings: bridge.py settings, ribbon Settings
 Copy-Item "$root\scripts\register_mcp.py" "$data\register_mcp.py" -Force   # Connect AI on the ribbon runs it
 if (Test-Path "$root\bridge\tools_snapshot.json") { Copy-Item "$root\bridge\tools_snapshot.json" "$data\tools_snapshot.json" -Force }
+if (Test-Path "$root\bridge\t3lab-host.json") { Copy-Item "$root\bridge\t3lab-host.json" "$data\t3lab-host.json" -Force }   # host descriptor (T3Lab Harness)
 
 # ---------------------------------------------------------------- python
 if (-not $Python) {
