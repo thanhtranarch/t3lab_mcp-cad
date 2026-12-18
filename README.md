@@ -437,7 +437,7 @@ python -I scripts/gen_tools_snapshot.py
 ```
 
 Update while AutoCAD is open: run `scripts/install.ps1` again, then type `T3MCPRELOAD` (or call `reload_addin`).
-`T3LabCAD.Loader.dll` is locked by AutoCAD: a Loader change needs an AutoCAD restart.
+`T3LabCAD.Loader.dll` is locked by AutoCAD: a Loader change needs an AutoCAD restart. In a release zip the loader is named after its build (`T3LabCAD.Loader.<build>.dll`) and `PackageContents.xml` names it, so the Update button copies the new loader next to the locked one: press Update, then reopen AutoCAD.
 
 Tests:
 
