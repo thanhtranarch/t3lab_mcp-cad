@@ -1,5 +1,14 @@
 # T3Lab CAD MCP
 
+> [!IMPORTANT]
+> **This repository moved to [t3lab_mcp](https://github.com/thanhtranarch/t3lab_mcp), folder [`hosts/autocad`](https://github.com/thanhtranarch/t3lab_mcp/tree/main/hosts/autocad).** 1.3.0 is the last
+> release here; new versions, issues and pull requests are there. An installed 1.2.4 gets 1.3.0 with its **Update** button.
+> New install, every T3Lab MCP at once, in PowerShell:
+>
+> ```powershell
+> irm https://github.com/thanhtranarch/t3lab_mcp/releases/latest/download/install.ps1 | iex
+> ```
+
 An AutoCAD add-in (like T3Lab Revit MCP) that lets **Claude Desktop, Claude Code, Codex (ChatGPT), Cursor, VS Code Copilot,
 Gemini CLI, Antigravity and Windsurf** work with **the drawing open in AutoCAD** over MCP. **Agent Cursors** show what each
 AI app is doing, and **Pause** stops every change. One bundle for AutoCAD and Civil 3D 2022 → 2027 (and products based on AutoCAD):
